@@ -54,11 +54,13 @@ const PAYMENT_MODES: PaymentMode[] = [
 interface ExpenseManagementViewProps {
   isRecordModalOpen?: boolean;
   setIsRecordModalOpen?: (open: boolean) => void;
+  embedded?: boolean;
 }
 
 export const ExpenseManagementView: React.FC<ExpenseManagementViewProps> = ({
   isRecordModalOpen: controlledModalOpen,
   setIsRecordModalOpen: setControlledModalOpen,
+  embedded = false,
 }) => {
   const { expenseRecords, recordExpense, reverseTransaction, banquets, events, vendors, bankAccounts } = useData();
 
@@ -184,16 +186,16 @@ export const ExpenseManagementView: React.FC<ExpenseManagementViewProps> = ({
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {/* Top Header */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between pb-4 border-b border-stone-200 dark:border-stone-800 gap-3">
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between pb-3 border-b border-stone-200 dark:border-stone-800 gap-3">
         <div>
-          <h2 className="text-lg font-bold text-stone-900 dark:text-stone-100 flex items-center gap-2">
+          <h3 className={`${embedded ? 'text-base' : 'text-lg'} font-bold text-stone-900 dark:text-stone-100 flex items-center gap-2`}>
             <TrendingDown className="w-5 h-5 text-red-600" />
-            <span>Expense Management & Disbursements</span>
-          </h2>
+            <span>Expenses & Disbursements</span>
+          </h3>
           <p className="text-xs text-stone-500">
-            Record direct vendor costs, catering, decor, staff compensation, utilities, and operating overheads.
+            Add and manage event costs, vendor bills, catering, decor, salaries, and operating overheads.
           </p>
         </div>
 
@@ -202,7 +204,7 @@ export const ExpenseManagementView: React.FC<ExpenseManagementViewProps> = ({
           className="px-4 py-2 bg-stone-900 hover:bg-stone-800 dark:bg-stone-800 dark:hover:bg-stone-700 text-white rounded-xl text-xs font-semibold shadow-xs flex items-center gap-1.5 transition-colors"
         >
           <PlusCircle className="w-4 h-4" />
-          <span>Record Expense Entry</span>
+          <span>Add Expense</span>
         </button>
       </div>
 
@@ -503,11 +505,35 @@ export const ExpenseManagementView: React.FC<ExpenseManagementViewProps> = ({
                     onChange={(e) => setFormBanquetId(e.target.value)}
                     className="w-full px-3 py-2 bg-stone-50 dark:bg-stone-950 border border-stone-200 dark:border-stone-800 rounded-xl text-xs text-stone-900 dark:text-stone-100"
                   >
+                    {banquets.length === 0 && (
+                      <option value="">General Organization Expense</option>
+                    )}
                     {banquets.map((b) => (
                       <option key={b.id} value={b.id}>
                         {b.name}
                       </option>
                     ))}
+                  </select>
+                </div>
+
+                {/* Related Event (Optional) */}
+                <div>
+                  <label className="block text-xs font-semibold text-stone-700 dark:text-stone-300 mb-1">
+                    Related Event (Optional)
+                  </label>
+                  <select
+                    value={formEventId}
+                    onChange={(e) => setFormEventId(e.target.value)}
+                    className="w-full px-3 py-2 bg-stone-50 dark:bg-stone-950 border border-stone-200 dark:border-stone-800 rounded-xl text-xs text-stone-900 dark:text-stone-100"
+                  >
+                    <option value="">-- General / Non-Event Expense --</option>
+                    {events
+                      .filter((ev) => !formBanquetId || ev.banquetId === formBanquetId)
+                      .map((ev) => (
+                        <option key={ev.id} value={ev.id}>
+                          {ev.name} ({formatDate(ev.date)})
+                        </option>
+                      ))}
                   </select>
                 </div>
 
@@ -574,6 +600,7 @@ export const ExpenseManagementView: React.FC<ExpenseManagementViewProps> = ({
                     onChange={(e) => setFormBankAccountId(e.target.value)}
                     className="w-full px-3 py-2 bg-stone-50 dark:bg-stone-950 border border-stone-200 dark:border-stone-800 rounded-xl text-xs text-stone-900 dark:text-stone-100"
                   >
+                    <option value="">-- Direct Cash / Business Account --</option>
                     {bankAccounts.map((acc) => (
                       <option key={acc.id} value={acc.id}>
                         {acc.accountName} ({formatCurrency(acc.currentBalance)})

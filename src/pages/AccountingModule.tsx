@@ -1,74 +1,29 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
-  LayoutDashboard,
-  Building2,
-  Users,
   TrendingUp,
-  TrendingDown,
-  Truck,
-  BookOpen,
-  Scale,
-  PieChart,
-  Landmark,
+  Users,
   FileSpreadsheet,
-  FileText,
-  ShieldCheck,
-  Shield,
-  Calculator,
+  Clock,
   ChevronRight,
-  ArrowUpRight,
-  ArrowDownRight,
   ArrowLeft,
   PanelLeftClose,
-  ChevronLeft,
   X,
+  Scale,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useData } from '../context/DataContext';
 
-// Sub-views
+// Active 4 Views
 import { AccountingDashboardView } from './accounting/AccountingDashboardView';
-import { BanquetFinancialsView } from './accounting/BanquetFinancialsView';
 import { PartnerFinancialsView } from './accounting/PartnerFinancialsView';
-import { IncomeManagementView } from './accounting/IncomeManagementView';
-import { ExpenseManagementView } from './accounting/ExpenseManagementView';
-import { VendorPaymentsView } from './accounting/VendorPaymentsView';
-import { CustomerLedgersView } from './accounting/CustomerLedgersView';
-import { DoubleEntryView } from './accounting/DoubleEntryView';
-import { ProfitLossView } from './accounting/ProfitLossView';
-import { CashBankView } from './accounting/CashBankView';
 import { SpreadsheetWorkspaceView } from './accounting/SpreadsheetWorkspaceView';
-import { FinancialReportsView } from './accounting/FinancialReportsView';
-import { ApprovalWorkflowView } from './accounting/ApprovalWorkflowView';
-import { FinancialAuditLogsView } from './accounting/FinancialAuditLogsView';
-import { FinancialCalculatorModal } from './accounting/FinancialCalculatorModal';
+import { PendingPaymentsView } from './accounting/PendingPaymentsView';
 
 export type AccountingTab =
-  | 'dashboard'
-  | 'banquets'
+  | 'sales_dashboard'
   | 'partners'
-  | 'income'
-  | 'expenses'
-  | 'vendor_payments'
-  | 'customer_ledgers'
-  | 'double_entry'
-  | 'profit_loss'
-  | 'cash_bank'
-  | 'spreadsheet'
-  | 'reports'
-  | 'approvals'
-  | 'audit_logs';
-
-interface NavGroup {
-  groupName: string;
-  items: Array<{
-    id: AccountingTab;
-    label: string;
-    icon: React.ElementType;
-    badge?: number;
-    badgeColor?: string;
-  }>;
-}
+  | 'sheets'
+  | 'pending_payments';
 
 export interface AccountingModuleProps {
   onBack?: () => void;
@@ -82,12 +37,9 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
   setIsMobileNavOpen,
 }) => {
   const { currentUser } = useAuth();
-  const { expenseRecords, vendorPayments, partnerSettlements } = useData();
+  const { events } = useData();
 
-  const [activeTab, setActiveTab] = useState<AccountingTab>('dashboard');
-  const [isCalculatorOpen, setIsCalculatorOpen] = useState(false);
-  const [isIncomeModalOpen, setIsIncomeModalOpen] = useState(false);
-  const [isExpenseModalOpen, setIsExpenseModalOpen] = useState(false);
+  const [activeTab, setActiveTab] = useState<AccountingTab>('sales_dashboard');
 
   // Desktop collapse state matching AdminSidebar
   const [isCollapsed, setIsCollapsed] = useState<boolean>(() => {
@@ -109,60 +61,31 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
     }
   };
 
-  // Count pending approval items
-  const pendingCount =
-    expenseRecords.filter((e) => e.status === 'Pending Approval').length +
-    vendorPayments.filter((p) => p.status === 'Pending Approval').length +
-    partnerSettlements.filter((s) => s.status === 'Pending Approval').length;
+  // Count events with pending payments
+  const pendingPaymentsCount = useMemo(() => {
+    return events.filter((ev) => ev.status !== 'cancelled' && (Number(ev.remainingBalance) || 0) > 0).length;
+  }, [events]);
 
   const isAccountantUser = currentUser?.role === 'accountant';
 
-  const navGroups: NavGroup[] = [
+  const navItems: Array<{
+    id: AccountingTab;
+    label: string;
+    icon: React.ElementType;
+    badge?: number;
+  }> = [
+    { id: 'sales_dashboard', label: 'Sales Dashboard', icon: TrendingUp },
+    { id: 'partners', label: 'Partners', icon: Users },
+    { id: 'sheets', label: 'Sheets', icon: FileSpreadsheet },
     {
-      groupName: 'Executive & Reports',
-      items: [
-        { id: 'dashboard', label: 'Financial Dashboard', icon: LayoutDashboard },
-        { id: 'profit_loss', label: 'Profit & Loss (P&L)', icon: PieChart },
-        { id: 'reports', label: 'Statutory Reports', icon: FileText },
-      ],
-    },
-    {
-      groupName: 'Operating Ledgers',
-      items: [
-        { id: 'banquets', label: 'Banquet Financials', icon: Building2 },
-        { id: 'partners', label: 'Partner Bifurcation', icon: Users },
-        { id: 'income', label: 'Income & Inflows', icon: TrendingUp },
-        { id: 'expenses', label: 'Expense Management', icon: TrendingDown },
-        { id: 'vendor_payments', label: 'Vendor Payables', icon: Truck },
-        { id: 'customer_ledgers', label: 'Customer Ledgers', icon: BookOpen },
-      ],
-    },
-    {
-      groupName: 'Books & Solvency',
-      items: [
-        { id: 'double_entry', label: 'Double-Entry (GL)', icon: Scale },
-        { id: 'cash_bank', label: 'Cash & Bank Accounts', icon: Landmark },
-        { id: 'spreadsheet', label: 'Finance Spreadsheet', icon: FileSpreadsheet },
-      ],
-    },
-    {
-      groupName: 'Governance & Audit',
-      items: [
-        {
-          id: 'approvals',
-          label: 'Approvals & Limits',
-          icon: ShieldCheck,
-          badge: pendingCount > 0 ? pendingCount : undefined,
-          badgeColor: 'bg-amber-100 text-amber-800 border-amber-200',
-        },
-        { id: 'audit_logs', label: 'Audit Trail & Compliance', icon: Shield },
-      ],
+      id: 'pending_payments',
+      label: 'Pending Payments',
+      icon: Clock,
+      badge: pendingPaymentsCount > 0 ? pendingPaymentsCount : undefined,
     },
   ];
 
-  const activeItemDetails = navGroups
-    .flatMap((g) => g.items)
-    .find((item) => item.id === activeTab);
+  const activeItemDetails = navItems.find((item) => item.id === activeTab);
 
   return (
     <div className="flex-1 min-h-0 flex overflow-hidden relative w-full h-full">
@@ -175,7 +98,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
         />
       )}
 
-      {/* Accounting Sidebar: Built and styled intact like AdminSidebar */}
+      {/* Accounting Sidebar: Intact style matching AdminSidebar */}
       <aside
         className={`
           fixed top-0 bottom-0 left-0 z-50 bg-stone-50 dark:bg-stone-900 border-r border-stone-200 dark:border-stone-800 flex flex-col
@@ -241,7 +164,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                     Pearl Accounting
                   </div>
                   <div className="text-[11px] text-stone-500 dark:text-stone-400 font-medium truncate">
-                    Financial Management ERP
+                    Financial Workspace
                   </div>
                 </div>
               </div>
@@ -267,121 +190,77 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
           )}
         </div>
 
-        {/* Quick Action Tools Bar */}
-        {!isCollapsed ? (
-          <div className="p-3 border-b border-stone-200/80 dark:border-stone-800 space-y-1.5">
-            <button
-              onClick={() => setIsCalculatorOpen(true)}
-              className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl bg-gradient-to-r from-emerald-700 to-teal-800 hover:from-emerald-800 hover:to-teal-900 text-white text-xs font-bold shadow-2xs transition-all"
-            >
-              <Calculator className="h-3.5 w-3.5" />
-              <span>Financial Calculator</span>
-            </button>
-            <div className="grid grid-cols-2 gap-1.5">
-              <button
-                onClick={() => setIsIncomeModalOpen(true)}
-                className="flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-[11px] font-semibold border border-emerald-200 transition-colors"
-                title="Record Incoming Payment"
-              >
-                <ArrowDownRight className="h-3.5 w-3.5 text-emerald-600" />
-                <span>+ Income</span>
-              </button>
-              <button
-                onClick={() => setIsExpenseModalOpen(true)}
-                className="flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-800 text-[11px] font-semibold border border-rose-200 transition-colors"
-                title="Record Business Expense"
-              >
-                <ArrowUpRight className="h-3.5 w-3.5 text-rose-600" />
-                <span>+ Expense</span>
-              </button>
-            </div>
-          </div>
-        ) : (
-          <div className="p-2 border-b border-stone-200/80 dark:border-stone-800 flex justify-center">
-            <button
-              onClick={() => setIsCalculatorOpen(true)}
-              className="w-10 h-10 rounded-xl bg-emerald-800 text-white flex items-center justify-center hover:bg-emerald-700 shadow-2xs transition-colors"
-              title="Launch Financial Calculator"
-            >
-              <Calculator className="h-4 w-4" />
-            </button>
-          </div>
-        )}
-
-        {/* Grouped Vertical Navigation Links: Matches AdminSidebar exact styling */}
+        {/* Navigation Links: 4 clean tabs */}
         <nav
-          className={`flex-1 overflow-y-auto space-y-0.5 transition-all ${
+          className={`flex-1 overflow-y-auto space-y-1 transition-all ${
             isCollapsed ? 'px-2 py-3' : 'px-3 py-3'
           }`}
         >
-          {navGroups.map((group) => (
-            <React.Fragment key={group.groupName}>
-              {isCollapsed ? (
-                <div
-                  className="my-2.5 mx-auto w-6 border-t border-stone-200 dark:border-stone-800"
-                  title={group.groupName}
-                />
-              ) : (
-                <div className="pt-3 pb-1 px-3 text-[10px] font-bold uppercase tracking-wider text-stone-500 dark:text-stone-400 truncate">
-                  {group.groupName}
-                </div>
-              )}
+          {!isCollapsed && (
+            <div className="pt-1 pb-1.5 px-3 text-[10px] font-bold uppercase tracking-wider text-stone-500 dark:text-stone-400 truncate">
+              Accounting Modules
+            </div>
+          )}
 
-              {group.items.map((item) => {
-                const Icon = item.icon;
-                const isActive = activeTab === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    onClick={() => {
-                      setActiveTab(item.id);
-                      setMobileNavOpen(false);
-                    }}
-                    title={item.label}
-                    aria-label={item.label}
-                    className={`
-                      transition-all duration-150 group relative
-                      ${
-                        isCollapsed
-                          ? 'w-10 h-10 mx-auto rounded-xl flex items-center justify-center my-1'
-                          : 'w-full flex items-center gap-3 px-3 py-2 text-xs font-semibold rounded-lg min-h-[40px]'
-                      }
-                      ${
-                        isActive
-                          ? 'bg-emerald-800 text-white dark:bg-emerald-700 shadow-sm'
-                          : 'text-stone-600 dark:text-stone-400 hover:bg-stone-200/60 dark:hover:bg-stone-800 hover:text-stone-900 dark:hover:text-stone-100'
-                      }
-                    `}
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            const isActive = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                onClick={() => {
+                  setActiveTab(item.id);
+                  setMobileNavOpen(false);
+                }}
+                title={item.label}
+                aria-label={item.label}
+                className={`
+                  transition-all duration-150 group relative
+                  ${
+                    isCollapsed
+                      ? 'w-10 h-10 mx-auto rounded-xl flex items-center justify-center my-1'
+                      : 'w-full flex items-center gap-3 px-3 py-2.5 text-xs font-semibold rounded-lg min-h-[40px]'
+                  }
+                  ${
+                    isActive
+                      ? 'bg-emerald-800 text-white dark:bg-emerald-700 shadow-sm'
+                      : 'text-stone-600 dark:text-stone-400 hover:bg-stone-200/60 dark:hover:bg-stone-800 hover:text-stone-900 dark:hover:text-stone-100'
+                  }
+                `}
+              >
+                <span
+                  className={`flex-shrink-0 transition-transform ${
+                    isActive
+                      ? 'text-white'
+                      : 'text-stone-600 dark:text-stone-400 group-hover:scale-110'
+                  }`}
+                >
+                  <Icon className="w-4 h-4" />
+                </span>
+
+                {!isCollapsed && <span className="truncate">{item.label}</span>}
+
+                {!isCollapsed && item.badge !== undefined && (
+                  <span
+                    className={`ml-auto px-1.5 py-0.5 rounded-full text-[10px] font-bold ${
+                      isActive
+                        ? 'bg-white text-emerald-900'
+                        : 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
+                    }`}
                   >
-                    <span
-                      className={`flex-shrink-0 transition-transform ${
-                        isActive
-                          ? 'text-white'
-                          : 'text-stone-600 dark:text-stone-400 group-hover:scale-110'
-                      }`}
-                    >
-                      <Icon className="w-4 h-4" />
-                    </span>
+                    {item.badge}
+                  </span>
+                )}
 
-                    {!isCollapsed && <span className="truncate">{item.label}</span>}
-
-                    {!isCollapsed && item.badge !== undefined && (
-                      <span className="ml-auto px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">
-                        {item.badge}
-                      </span>
-                    )}
-
-                    {/* Floating tooltip on hover when sidebar is collapsed */}
-                    {isCollapsed && (
-                      <span className="pointer-events-none absolute left-full ml-3 hidden group-hover:block whitespace-nowrap rounded-md bg-stone-900 px-2.5 py-1 text-xs font-medium text-white shadow-lg dark:bg-stone-800 z-50">
-                        {item.label}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </React.Fragment>
-          ))}
+                {/* Floating tooltip on hover when sidebar is collapsed */}
+                {isCollapsed && (
+                  <span className="pointer-events-none absolute left-full ml-3 hidden group-hover:block whitespace-nowrap rounded-md bg-stone-900 px-2.5 py-1 text-xs font-medium text-white shadow-lg dark:bg-stone-800 z-50">
+                    {item.label}
+                  </span>
+                )}
+              </button>
+            );
+          })}
         </nav>
 
         {/* Footer info: Matches AdminSidebar */}
@@ -410,8 +289,8 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
         </div>
       </aside>
 
-      {/* Main Content Area: Independently scrolling with top breadcrumb / Back option */}
-      <main className="flex-1 min-h-0 overflow-y-auto px-4 lg:px-8 py-6">
+      {/* Main Content Area: Independently scrolling with top Back option */}
+      <main className="flex-1 min-w-0 min-h-0 overflow-y-auto px-4 lg:px-8 py-6">
         {/* Top Back bar for Admin */}
         {(onBack || currentUser?.role === 'admin') && onBack && (
           <div className="flex items-center justify-between pb-3 mb-6 border-b border-stone-200/80 dark:border-stone-800">
@@ -446,65 +325,20 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                 </span>
                 <p className="text-xs text-stone-200">
                   Logged in as <strong>{currentUser.fullName}</strong> ({currentUser.designation || 'Accountant'}).
-                  Full organization financial visibility enabled.
                 </p>
               </div>
             </div>
-            <button
-              onClick={() => setIsCalculatorOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-700/60 hover:bg-emerald-600 text-xs font-semibold text-white transition-colors border border-emerald-500/30 self-start sm:self-auto"
-            >
-              <Calculator className="h-4 w-4" />
-              Launch Calculator
-            </button>
           </div>
         )}
 
-        {/* Active Accounting View */}
-        {activeTab === 'dashboard' && (
-          <AccountingDashboardView
-            onNavigateTab={(tab: string) => setActiveTab(tab as AccountingTab)}
-            onOpenCalculator={() => setIsCalculatorOpen(true)}
-            onOpenRecordIncome={() => setIsIncomeModalOpen(true)}
-            onOpenRecordExpense={() => setIsExpenseModalOpen(true)}
-            onOpenVendorPayment={() => setActiveTab('vendor_payments')}
-            onOpenSpreadsheet={() => setActiveTab('spreadsheet')}
-          />
+        {/* Active 4 Views */}
+        {activeTab === 'sales_dashboard' && (
+          <AccountingDashboardView onNavigateTab={(tab) => setActiveTab(tab)} />
         )}
-        {activeTab === 'banquets' && <BanquetFinancialsView />}
         {activeTab === 'partners' && <PartnerFinancialsView />}
-        {activeTab === 'income' && (
-          <IncomeManagementView
-            isRecordModalOpen={isIncomeModalOpen}
-            setIsRecordModalOpen={setIsIncomeModalOpen}
-          />
-        )}
-        {activeTab === 'expenses' && (
-          <ExpenseManagementView
-            isRecordModalOpen={isExpenseModalOpen}
-            setIsRecordModalOpen={setIsExpenseModalOpen}
-          />
-        )}
-        {activeTab === 'vendor_payments' && (
-          <VendorPaymentsView onOpenCalculator={() => setIsCalculatorOpen(true)} />
-        )}
-        {activeTab === 'customer_ledgers' && (
-          <CustomerLedgersView onOpenIncomeModal={() => setIsIncomeModalOpen(true)} />
-        )}
-        {activeTab === 'double_entry' && <DoubleEntryView />}
-        {activeTab === 'profit_loss' && <ProfitLossView />}
-        {activeTab === 'cash_bank' && <CashBankView />}
-        {activeTab === 'spreadsheet' && <SpreadsheetWorkspaceView />}
-        {activeTab === 'reports' && <FinancialReportsView />}
-        {activeTab === 'approvals' && <ApprovalWorkflowView />}
-        {activeTab === 'audit_logs' && <FinancialAuditLogsView />}
+        {activeTab === 'sheets' && <SpreadsheetWorkspaceView />}
+        {activeTab === 'pending_payments' && <PendingPaymentsView />}
       </main>
-
-      {/* Global Calculator Modal */}
-      <FinancialCalculatorModal
-        isOpen={isCalculatorOpen}
-        onClose={() => setIsCalculatorOpen(false)}
-      />
     </div>
   );
 };
