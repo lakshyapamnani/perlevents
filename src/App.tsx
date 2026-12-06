@@ -32,6 +32,7 @@ import { InvoiceModal } from './components/modals/InvoiceModal';
 import { RecordPaymentModal } from './components/modals/RecordPaymentModal';
 import { AccountingModule } from './pages/AccountingModule';
 import { AccountantsModule } from './pages/AccountantsModule';
+import { ActivityLogsModule } from './pages/ActivityLogsModule';
 import { Invoice, Lead } from './types';
 
 const MainLayout: React.FC = () => {
@@ -258,6 +259,7 @@ const MainLayout: React.FC = () => {
                         <PartnersModule onSelectEvent={(id) => setSelectedEventId(id)} />
                       )}
                       {adminTab === 'vendors' && <VendorsModule />}
+                      {adminTab === 'activity-logs' && <ActivityLogsModule />}
                       {adminTab === 'settings' && <SettingsModule />}
                       {adminTab === 'accountants' && <AccountantsModule />}
                     </>

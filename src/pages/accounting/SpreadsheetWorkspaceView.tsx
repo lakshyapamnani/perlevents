@@ -22,6 +22,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { useData } from '../../context/DataContext';
+import * as XLSX from 'xlsx';
 import {
   SpreadsheetWorkbook,
   SpreadsheetSheet,
@@ -183,9 +184,10 @@ export const SpreadsheetWorkspaceView: React.FC = () => {
     return () => window.removeEventListener('mouseup', handleGlobalMouseUp);
   }, [isDraggingFill, fillTargetCell, selectedCell, activeSheetId, workbook, saveSpreadsheetWorkbook]);
 
-  // Search & Help
+  // Search & Help & KPI Dashboard
   const [searchQuery, setSearchQuery] = useState('');
   const [showFormulaHelp, setShowFormulaHelp] = useState(false);
+  const [showExcelKpis, setShowExcelKpis] = useState(true);
 
   // Sync if spreadsheets change from remote
   useEffect(() => {
@@ -213,6 +215,69 @@ export const SpreadsheetWorkspaceView: React.FC = () => {
       }
     );
   }, [workbook, activeSheetId]);
+
+  // Live Excel KPIs computed directly from the active sheet
+  const excelKpis = useMemo(() => {
+    const cells = activeSheet.cells || {};
+    const populatedRows = new Set<number>();
+    const colStats: Record<
+      string,
+      { header: string; sum: number; count: number; min: number; max: number }
+    > = {};
+
+    let totalSum = 0;
+    let totalCount = 0;
+    let globalMax = -Infinity;
+    let globalMin = Infinity;
+
+    Object.entries(cells).forEach(([coord, cell]) => {
+      if (!cell || cell.value === '' || cell.value === null || cell.value === undefined) return;
+      const parsed = parseCellCoord(coord);
+      if (!parsed) return;
+      populatedRows.add(parsed.row);
+
+      // Skip row 1 headers when aggregating numbers
+      if (parsed.row === 0) return;
+
+      const raw = cell.computed !== undefined ? cell.computed : cell.value;
+      const num = typeof raw === 'number' ? raw : parseFloat(String(raw).replace(/[₹,\s]/g, ''));
+      if (!isNaN(num) && isFinite(num)) {
+        totalSum += num;
+        totalCount += 1;
+        if (num > globalMax) globalMax = num;
+        if (num < globalMin) globalMin = num;
+
+        const headerCoord = `${parsed.colLetter}1`;
+        const headerVal = cells[headerCoord]?.value;
+        const headerLabel = headerVal ? String(headerVal) : `Column ${parsed.colLetter}`;
+
+        if (!colStats[parsed.colLetter]) {
+          colStats[parsed.colLetter] = {
+            header: headerLabel,
+            sum: 0,
+            count: 0,
+            min: num,
+            max: num,
+          };
+        }
+        colStats[parsed.colLetter].sum += num;
+        colStats[parsed.colLetter].count += 1;
+        colStats[parsed.colLetter].min = Math.min(colStats[parsed.colLetter].min, num);
+        colStats[parsed.colLetter].max = Math.max(colStats[parsed.colLetter].max, num);
+      }
+    });
+
+    return {
+      populatedRowCount: populatedRows.size,
+      totalCells: Object.keys(cells).length,
+      totalSum: Math.round(totalSum * 100) / 100,
+      avgValue: totalCount > 0 ? Math.round((totalSum / totalCount) * 100) / 100 : 0,
+      maxValue: totalCount > 0 ? globalMax : 0,
+      minValue: totalCount > 0 ? globalMin : 0,
+      numericCount: totalCount,
+      columns: Object.entries(colStats).map(([col, stat]) => ({ col, ...stat })),
+    };
+  }, [activeSheet]);
 
   // Safe formula computation engine
   const evaluateCell = useCallback(
@@ -545,37 +610,67 @@ export const SpreadsheetWorkspaceView: React.FC = () => {
     const file = e.target.files?.[0];
     if (!file) return;
 
+    const isExcel = /\.(xlsx|xls)$/i.test(file.name);
     const reader = new FileReader();
     reader.onload = (event) => {
-      const text = event.target?.result as string;
-      if (!text) return;
+      const result = event.target?.result;
+      if (!result) return;
 
-      const lines = text.split(/\r?\n/);
       const newCells: Record<string, SpreadsheetCellData> = { ...activeSheet.cells };
+      let maxRows = activeSheet.rowCount;
+      let maxCols = activeSheet.colCount;
 
-      lines.forEach((line, rIdx) => {
-        const cols = line.split(',');
-        cols.forEach((val, cIdx) => {
-          const clean = val.replace(/^"|"$/g, '').trim();
-          if (clean) {
-            const coord = `${colIndexToLetter(cIdx)}${rIdx + 1}`;
-            newCells[coord] = { value: clean };
-          }
+      if (isExcel) {
+        const wb = XLSX.read(result, { type: 'array' });
+        const firstSheetName = wb.SheetNames[0];
+        const ws = wb.Sheets[firstSheetName];
+        const rows: any[][] = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+        maxRows = Math.max(maxRows, rows.length + 5);
+        rows.forEach((cols, rIdx) => {
+          maxCols = Math.max(maxCols, cols.length);
+          cols.forEach((val, cIdx) => {
+            const clean = String(val ?? '').trim();
+            if (clean !== '') {
+              const coord = `${colIndexToLetter(cIdx)}${rIdx + 1}`;
+              newCells[coord] = { value: clean };
+            }
+          });
         });
-      });
+      } else {
+        const text = result as string;
+        const lines = text.split(/\r?\n/);
+        maxRows = Math.max(maxRows, lines.length + 5);
+        lines.forEach((line, rIdx) => {
+          const cols = line.split(',');
+          maxCols = Math.max(maxCols, cols.length);
+          cols.forEach((val, cIdx) => {
+            const clean = val.replace(/^"|"$/g, '').trim();
+            if (clean) {
+              const coord = `${colIndexToLetter(cIdx)}${rIdx + 1}`;
+              newCells[coord] = { value: clean };
+            }
+          });
+        });
+      }
 
       const newSheets = workbook.sheets.map((s) => {
         if (s.id !== activeSheet.id) return s;
         return {
           ...s,
-          rowCount: Math.max(s.rowCount, lines.length + 5),
+          rowCount: maxRows,
+          colCount: maxCols,
           cells: newCells,
         };
       });
 
       commitWorkbookState({ ...workbook, sheets: newSheets });
     };
-    reader.readAsText(file);
+    if (isExcel) {
+      reader.readAsArrayBuffer(file);
+    } else {
+      reader.readAsText(file);
+    }
+    e.target.value = '';
   };
 
   // Keyboard navigation on grid
@@ -709,10 +804,10 @@ export const SpreadsheetWorkspaceView: React.FC = () => {
 
           <div className="h-4 w-[1px] bg-stone-300 mx-1" />
 
-          {/* CSV Import / Export */}
-          <label className="p-1.5 rounded hover:bg-stone-100 text-stone-700 cursor-pointer" title="Import CSV">
+          {/* Excel / CSV Import & Export */}
+          <label className="p-1.5 rounded hover:bg-stone-100 text-stone-700 cursor-pointer" title="Import Excel (.xlsx, .xls) or CSV">
             <Upload className="h-4 w-4" />
-            <input type="file" accept=".csv" onChange={handleImportCSV} className="hidden" />
+            <input type="file" accept=".csv,.xlsx,.xls" onChange={handleImportCSV} className="hidden" />
           </label>
           <button
             onClick={handleExportCSV}
@@ -731,6 +826,74 @@ export const SpreadsheetWorkspaceView: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {/* Excel KPI Dashboard (Auto-calculated from active/imported sheet) */}
+      {showExcelKpis && (
+        <div className="bg-white rounded-xl border border-stone-200/80 shadow-sm p-3.5 space-y-3">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold uppercase tracking-wider text-emerald-800 flex items-center gap-1.5">
+              <FileSpreadsheet className="h-3.5 w-3.5" />
+              Excel KPI Dashboard · {activeSheet.name}
+            </span>
+            <button
+              onClick={() => setShowExcelKpis(false)}
+              className="text-[11px] font-semibold text-stone-500 hover:text-stone-800"
+            >
+              Hide KPIs
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+            <div className="p-2.5 rounded-lg bg-emerald-50/70 border border-emerald-200">
+              <span className="text-[10px] font-bold uppercase text-emerald-800 block">Total Sum</span>
+              <span className="text-sm font-extrabold font-mono text-emerald-900">
+                ₹{excelKpis.totalSum.toLocaleString('en-IN')}
+              </span>
+            </div>
+            <div className="p-2.5 rounded-lg bg-stone-50 border border-stone-200">
+              <span className="text-[10px] font-bold uppercase text-stone-500 block">Average</span>
+              <span className="text-sm font-extrabold font-mono text-stone-900">
+                ₹{excelKpis.avgValue.toLocaleString('en-IN')}
+              </span>
+            </div>
+            <div className="p-2.5 rounded-lg bg-stone-50 border border-stone-200">
+              <span className="text-[10px] font-bold uppercase text-stone-500 block">Highest (Max)</span>
+              <span className="text-sm font-extrabold font-mono text-stone-900">
+                ₹{excelKpis.maxValue.toLocaleString('en-IN')}
+              </span>
+            </div>
+            <div className="p-2.5 rounded-lg bg-stone-50 border border-stone-200">
+              <span className="text-[10px] font-bold uppercase text-stone-500 block">Lowest (Min)</span>
+              <span className="text-sm font-extrabold font-mono text-stone-900">
+                ₹{excelKpis.minValue.toLocaleString('en-IN')}
+              </span>
+            </div>
+            <div className="p-2.5 rounded-lg bg-stone-50 border border-stone-200">
+              <span className="text-[10px] font-bold uppercase text-stone-500 block">Populated Rows</span>
+              <span className="text-sm font-extrabold font-mono text-stone-900">
+                {excelKpis.populatedRowCount} ({excelKpis.numericCount} nums)
+              </span>
+            </div>
+          </div>
+
+          {excelKpis.columns.length > 0 && (
+            <div className="flex flex-wrap gap-2 pt-1 border-t border-stone-100">
+              {excelKpis.columns.map((c) => (
+                <div
+                  key={c.col}
+                  className="px-2.5 py-1 rounded-lg bg-stone-100 border border-stone-200 text-[11px] flex items-center gap-1.5"
+                >
+                  <span className="font-bold text-stone-800">{c.header}:</span>
+                  <span className="font-mono font-bold text-emerald-800">
+                    ₹{Math.round(c.sum).toLocaleString('en-IN')}
+                  </span>
+                  <span className="text-stone-500 text-[10px]">({c.count})</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Formula Bar */}
       <div className="bg-white p-2 rounded-xl border border-stone-200/80 shadow-sm flex items-center gap-2">

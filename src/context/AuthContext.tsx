@@ -132,6 +132,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               return { success: false, error: 'Your Pearlexperiences account is deactivated. Contact Administrator.' };
             }
             matchedUser.lastLogin = new Date().toISOString();
+            realtimeEngine.logActivity({
+              actorId: matchedUser.uid,
+              actorName: matchedUser.fullName,
+              actorRole: matchedUser.role,
+              action: 'User Logged In',
+              module: 'auth' as any,
+              recordId: matchedUser.uid,
+              details: `${matchedUser.fullName} (${matchedUser.email}) signed in as ${matchedUser.role}.`,
+            });
             if (currentUser && currentUser.role === 'admin') {
               realtimeEngine.updateEmployeeAccount(currentUser, matchedUser.uid, { notes: matchedUser.notes });
             }
@@ -206,6 +215,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
 
     matchedUser.lastLogin = new Date().toISOString();
+    realtimeEngine.logActivity({
+      actorId: matchedUser.uid,
+      actorName: matchedUser.fullName,
+      actorRole: matchedUser.role,
+      action: 'User Logged In',
+      module: 'auth' as any,
+      recordId: matchedUser.uid,
+      details: `${matchedUser.fullName} (${matchedUser.email}) signed in as ${matchedUser.role}.`,
+    });
     setCurrentUid(matchedUser.uid);
     if (typeof window !== 'undefined') {
       localStorage.setItem('pearlexperiences_active_uid', matchedUser.uid);
