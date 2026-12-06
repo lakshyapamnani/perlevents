@@ -25,6 +25,7 @@ import {
   MapPin,
   Landmark,
   UserCog,
+  History,
 } from 'lucide-react';
 
 export type AdminTab =
@@ -46,6 +47,7 @@ export type AdminTab =
   | 'sales'
   | 'invoices'
   | 'sales-reports'
+  | 'activity-logs'
   | 'settings';
 
 interface AdminSidebarProps {
@@ -112,7 +114,8 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
     { id: 'managers', label: 'Managers', icon: <UserCheck className="w-4 h-4" /> },
     { id: 'partners', label: 'Partners', icon: <Handshake className="w-4 h-4" /> },
     { id: 'vendors', label: 'Vendors', icon: <Truck className="w-4 h-4" /> },
-    { id: 'settings', label: 'Settings', icon: <Settings className="w-4 h-4" />, category: 'Configuration' },
+    { id: 'activity-logs', label: 'Activity Logs', icon: <History className="w-4 h-4" />, category: 'Configuration' },
+    { id: 'settings', label: 'Settings', icon: <Settings className="w-4 h-4" /> },
   ];
 
   return (
