@@ -23,6 +23,7 @@ export const BanquetModal: React.FC<BanquetModalProps> = ({
   const [address, setAddress] = useState(banquetToEdit?.address || '');
   const [description, setDescription] = useState(banquetToEdit?.description || '');
   const [capacity, setCapacity] = useState<number>(banquetToEdit?.capacity || 400);
+  const [rooms, setRooms] = useState<number>(banquetToEdit?.rooms || 0);
   const [maxBookingsPerDay, setMaxBookingsPerDay] = useState<number>(banquetToEdit?.maxBookingsPerDay || 2);
   const [basePrice, setBasePrice] = useState<number>(banquetToEdit?.basePrice || 200000);
   const [pricingNotes, setPricingNotes] = useState(
@@ -65,6 +66,7 @@ export const BanquetModal: React.FC<BanquetModalProps> = ({
       address: address.trim(),
       description: description.trim(),
       capacity,
+      rooms: Number(rooms) > 0 ? Number(rooms) : 0,
       facilities: facList,
       basePrice,
       maxBookingsPerDay: Number(maxBookingsPerDay) || 2,
@@ -177,7 +179,7 @@ export const BanquetModal: React.FC<BanquetModalProps> = ({
               </span>
             </div>
 
-            <div className="sm:col-span-2">
+            <div>
               <label className="block text-xs font-semibold text-stone-700 dark:text-stone-300 mb-1">
                 Base Tariff (₹) <span className="text-stone-400 font-normal">(Optional)</span>
               </label>
@@ -189,6 +191,23 @@ export const BanquetModal: React.FC<BanquetModalProps> = ({
                 onChange={(e) => setBasePrice(e.target.value === '' ? 0 : Number(e.target.value))}
                 className="w-full px-3 py-2 text-xs rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100 tabular-nums"
               />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-stone-700 dark:text-stone-300 mb-1">
+                Rooms Available <span className="text-stone-400 font-normal">(Optional)</span>
+              </label>
+              <input
+                type="number"
+                min="0"
+                value={rooms || ''}
+                placeholder="0 (if no rooms)"
+                onChange={(e) => setRooms(e.target.value === '' ? 0 : Math.max(0, Number(e.target.value)))}
+                className="w-full px-3 py-2 text-xs rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100 tabular-nums"
+              />
+              <span className="text-[10px] text-stone-500 dark:text-stone-400 block mt-0.5">
+                Number of rooms at this banquet venue (leave 0 if none)
+              </span>
             </div>
 
             <div className="sm:col-span-2">

@@ -273,3 +273,38 @@ export async function fetchRealtimeState(): Promise<any> {
 
   return null;
 }
+
+// ============================================================================
+// APPEND-ONLY BACKUP SNAPSHOTS (perlevents-8897a)
+// ============================================================================
+let lastBackupTimestamp = 0;
+
+/**
+ * Append-only snapshot writer to perlevents-8897a RTDB under pearlexperiences/backups/snapshots.
+ * Stores immutable timestamped snapshots; never deletes or overwrites previous backups.
+ */
+export async function writeBackupSnapshot(state: any, force = false): Promise<boolean> {
+  if (!database || !isFirebaseConfigured() || !state || typeof state !== 'object') return false;
+
+  const now = Date.now();
+  if (!force && now - lastBackupTimestamp < 30000) {
+    return false;
+  }
+
+  try {
+    const snapshotKey = `snap_${now}_${new Date(now).toISOString().replace(/[:.]/g, '-')}`;
+    const snapRef = ref(database, `pearlexperiences/backups/snapshots/${snapshotKey}`);
+    const sanitized = JSON.parse(
+      JSON.stringify({
+        backedUpAt: new Date(now).toISOString(),
+        state,
+      })
+    );
+    await set(snapRef, sanitized);
+    lastBackupTimestamp = now;
+    return true;
+  } catch (err) {
+    console.warn('Backup snapshot write notice:', err);
+    return false;
+  }
+}

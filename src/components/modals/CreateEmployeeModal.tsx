@@ -1,8 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useData } from '../../context/DataContext';
-import { X, UserPlus, Shield, AlertCircle, CheckCircle2, KeyRound, Pencil, Building2, Save, Eye, EyeOff } from 'lucide-react';
+import { X, UserPlus, Shield, AlertCircle, CheckCircle2, KeyRound, Pencil, Building2, Save, Eye, EyeOff, Lock } from 'lucide-react';
 import { UserProfile, UserRole } from '../../types';
+import { DEFAULT_USER_CREDENTIALS } from '../../services/seedData';
+import { authenticateWithFirebase, isFirebaseConfigured } from '../../services/firebase';
 
 interface CreateEmployeeModalProps {
   isOpen: boolean;
@@ -17,7 +19,7 @@ export const CreateEmployeeModal: React.FC<CreateEmployeeModalProps> = ({
   defaultRole = 'salesperson',
   employeeToEdit = null,
 }) => {
-  const { provisionEmployee, updateEmployee } = useAuth();
+  const { currentUser, provisionEmployee, updateEmployee } = useAuth();
   const { banquets } = useData();
 
   const isEditing = Boolean(employeeToEdit);
@@ -27,6 +29,7 @@ export const CreateEmployeeModal: React.FC<CreateEmployeeModalProps> = ({
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [initialPassword, setInitialPassword] = useState('');
+  const [adminPassword, setAdminPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [selectedBanquets, setSelectedBanquets] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -53,6 +56,7 @@ export const CreateEmployeeModal: React.FC<CreateEmployeeModalProps> = ({
       setSelectedBanquets([]);
       setInitialPassword('');
     }
+    setAdminPassword('');
     setError(null);
     setSuccessResult(null);
   }, [employeeToEdit, defaultRole, isOpen]);
@@ -111,6 +115,29 @@ export const CreateEmployeeModal: React.FC<CreateEmployeeModalProps> = ({
     setIsSubmitting(true);
     setError(null);
     try {
+      // Verify Admin password before creating account
+      if (!adminPassword.trim()) {
+        setError('Please enter your Admin password to authorize account creation.');
+        setIsSubmitting(false);
+        return;
+      }
+      const adminEmail = (currentUser?.email || '').toLowerCase();
+      const expectedLocalPwd =
+        currentUser?.password ||
+        currentUser?.initialPassword ||
+        DEFAULT_USER_CREDENTIALS[adminEmail]?.password ||
+        'admin123';
+      let isAdminVerified = adminPassword.trim() === expectedLocalPwd;
+      if (!isAdminVerified && isFirebaseConfigured() && adminEmail) {
+        const fbCheck = await authenticateWithFirebase(adminEmail, adminPassword.trim());
+        isAdminVerified = fbCheck.success;
+      }
+      if (!isAdminVerified) {
+        setError('Invalid Admin password. Account creation denied.');
+        setIsSubmitting(false);
+        return;
+      }
+
       const res = await provisionEmployee({
         fullName: fullName.trim(),
         email: email.trim(),
@@ -406,6 +433,27 @@ export const CreateEmployeeModal: React.FC<CreateEmployeeModalProps> = ({
                 })}
               </div>
             </div>
+
+            {/* Admin Password Authorization (for new account creation) */}
+            {!isEditing && (
+              <div className="p-3.5 rounded-xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 space-y-1.5">
+                <label className="block text-xs font-bold text-amber-900 dark:text-amber-300 flex items-center gap-1.5">
+                  <Lock className="w-3.5 h-3.5" />
+                  <span>Admin Password Authorization *</span>
+                </label>
+                <input
+                  type="password"
+                  required
+                  value={adminPassword}
+                  onChange={(e) => setAdminPassword(e.target.value)}
+                  placeholder="Enter your Admin password to confirm"
+                  className="w-full px-3 py-2 text-xs rounded-lg border border-amber-300 dark:border-amber-700 bg-white dark:bg-stone-900 text-stone-900 dark:text-stone-100 outline-none focus:ring-2 focus:ring-amber-500"
+                />
+                <p className="text-[10px] text-amber-800 dark:text-amber-400">
+                  Required to authorize provisioning a new user account.
+                </p>
+              </div>
+            )}
 
             <div className="flex items-center justify-end gap-3 pt-4 border-t border-stone-200 dark:border-stone-800">
               <button

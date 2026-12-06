@@ -98,11 +98,90 @@ export const SpreadsheetWorkspaceView: React.FC = () => {
   const [history, setHistory] = useState<SpreadsheetWorkbook[]>([defaultWb]);
   const [historyIndex, setHistoryIndex] = useState(0);
 
-  // Cell Selection & Editing
+  // Cell Selection, Range Drag & Fill-Handle Drag
   const [selectedCell, setSelectedCell] = useState<string>('A1');
+  const [selectionEnd, setSelectionEnd] = useState<string | null>(null);
+  const [isDraggingSelect, setIsDraggingSelect] = useState(false);
+  const [isDraggingFill, setIsDraggingFill] = useState(false);
+  const [fillTargetCell, setFillTargetCell] = useState<string | null>(null);
   const [isEditingInline, setIsEditingInline] = useState(false);
   const [formulaBarValue, setFormulaBarValue] = useState<string>('');
   const [isSaved, setIsSaved] = useState(true);
+
+  const isCellInRange = useCallback((coord: string, startCoord: string, endCoord: string | null): boolean => {
+    if (!endCoord) return coord === startCoord;
+    const c = parseCellCoord(coord);
+    const s = parseCellCoord(startCoord);
+    const e = parseCellCoord(endCoord);
+    if (!c || !s || !e) return coord === startCoord;
+    const minCol = Math.min(s.col, e.col);
+    const maxCol = Math.max(s.col, e.col);
+    const minRow = Math.min(s.row, e.row);
+    const maxRow = Math.max(s.row, e.row);
+    return c.col >= minCol && c.col <= maxCol && c.row >= minRow && c.row <= maxRow;
+  }, []);
+
+  const shiftFormulaRefs = (formula: string, dCol: number, dRow: number): string => {
+    return formula.replace(/\b([A-Z]+)(\d+)\b/g, (_match, colStr, rowStr) => {
+      const colIdx = letterToColIndex(colStr) + dCol;
+      const rowNum = parseInt(rowStr, 10) + dRow;
+      if (colIdx < 0 || rowNum < 1) return `${colStr}${rowStr}`;
+      return `${colIndexToLetter(colIdx)}${rowNum}`;
+    });
+  };
+
+  useEffect(() => {
+    const handleGlobalMouseUp = () => {
+      if (isDraggingFill && fillTargetCell && fillTargetCell !== selectedCell) {
+        const currentSheet =
+          workbook.sheets.find((s) => s.id === activeSheetId) || workbook.sheets[0];
+        const start = parseCellCoord(selectedCell);
+        const end = parseCellCoord(fillTargetCell);
+        if (start && end && currentSheet) {
+          const minCol = Math.min(start.col, end.col);
+          const maxCol = Math.max(start.col, end.col);
+          const minRow = Math.min(start.row, end.row);
+          const maxRow = Math.max(start.row, end.row);
+          const srcCell = currentSheet.cells[selectedCell];
+
+          const newCells = { ...currentSheet.cells };
+          for (let r = minRow; r <= maxRow; r++) {
+            for (let c = minCol; c <= maxCol; c++) {
+              const targetCoord = `${colIndexToLetter(c)}${r + 1}`;
+              if (targetCoord === selectedCell) continue;
+              if (!srcCell) {
+                delete newCells[targetCoord];
+              } else {
+                const dCol = c - start.col;
+                const dRow = r - start.row;
+                const nextCell: SpreadsheetCellData = { ...srcCell };
+                if (srcCell.formula && String(srcCell.formula).startsWith('=')) {
+                  const shifted = shiftFormulaRefs(String(srcCell.formula), dCol, dRow);
+                  nextCell.formula = shifted;
+                  nextCell.value = shifted;
+                }
+                newCells[targetCoord] = nextCell;
+              }
+            }
+          }
+
+          const updatedSheets = workbook.sheets.map((s) =>
+            s.id === currentSheet.id ? { ...s, cells: newCells } : s
+          );
+          const updatedWb = { ...workbook, sheets: updatedSheets, updatedAt: new Date().toISOString() };
+          setWorkbook(updatedWb);
+          saveSpreadsheetWorkbook(updatedWb);
+          setSelectionEnd(fillTargetCell);
+        }
+      }
+      setIsDraggingSelect(false);
+      setIsDraggingFill(false);
+      setFillTargetCell(null);
+    };
+
+    window.addEventListener('mouseup', handleGlobalMouseUp);
+    return () => window.removeEventListener('mouseup', handleGlobalMouseUp);
+  }, [isDraggingFill, fillTargetCell, selectedCell, activeSheetId, workbook, saveSpreadsheetWorkbook]);
 
   // Search & Help
   const [searchQuery, setSearchQuery] = useState('');
@@ -757,17 +836,30 @@ export const SpreadsheetWorkspaceView: React.FC = () => {
                     const coord = `${colIndexToLetter(cIdx)}${rowNum}`;
                     const cellData = activeSheet.cells[coord];
                     const isSelected = selectedCell === coord;
+                    const isInSelection = isCellInRange(coord, selectedCell, selectionEnd);
+                    const isInFillPreview = isDraggingFill && isCellInRange(coord, selectedCell, fillTargetCell);
                     const computedValue = evaluateCell(coord, activeSheet.cells);
 
                     return (
                       <td
                         key={coord}
-                        onClick={() => {
+                        onMouseDown={(e) => {
+                          if (e.button !== 0) return;
                           setSelectedCell(coord);
+                          setSelectionEnd(coord);
+                          setIsDraggingSelect(true);
                           setIsEditingInline(false);
+                        }}
+                        onMouseEnter={() => {
+                          if (isDraggingSelect) {
+                            setSelectionEnd(coord);
+                          } else if (isDraggingFill) {
+                            setFillTargetCell(coord);
+                          }
                         }}
                         onDoubleClick={() => {
                           setSelectedCell(coord);
+                          setSelectionEnd(null);
                           setIsEditingInline(true);
                         }}
                         style={{
@@ -777,9 +869,13 @@ export const SpreadsheetWorkspaceView: React.FC = () => {
                           fontWeight: cellData?.bold ? 'bold' : 'normal',
                           fontStyle: cellData?.italic ? 'italic' : 'normal',
                         }}
-                        className={`p-1.5 border-r border-stone-200 cursor-pointer overflow-hidden text-ellipsis whitespace-nowrap transition-colors relative ${
+                        className={`p-1.5 border-r border-stone-200 cursor-cell overflow-visible text-ellipsis whitespace-nowrap transition-colors relative ${
                           isSelected
-                            ? 'ring-2 ring-emerald-600 ring-inset bg-emerald-50/30 z-10'
+                            ? 'ring-2 ring-emerald-600 ring-inset bg-emerald-50/40 z-10'
+                            : isInFillPreview
+                            ? 'ring-1 ring-dashed ring-emerald-600 bg-emerald-50/30'
+                            : isInSelection
+                            ? 'bg-emerald-50/50'
                             : ''
                         }`}
                       >
@@ -801,11 +897,25 @@ export const SpreadsheetWorkspaceView: React.FC = () => {
                             className="w-full h-full bg-transparent border-0 outline-none p-0 text-xs font-mono"
                           />
                         ) : (
-                          <span>
+                          <span className="block overflow-hidden text-ellipsis">
                             {cellData?.type === 'currency' && typeof computedValue === 'number'
                               ? `₹${computedValue.toLocaleString('en-IN')}`
                               : String(computedValue ?? '')}
                           </span>
+                        )}
+
+                        {/* Excel / Google Sheets Fill Handle */}
+                        {isSelected && !isEditingInline && (
+                          <div
+                            onMouseDown={(e) => {
+                              e.stopPropagation();
+                              e.preventDefault();
+                              setIsDraggingFill(true);
+                              setFillTargetCell(coord);
+                            }}
+                            className="w-2.5 h-2.5 bg-emerald-700 border border-white absolute -bottom-1 -right-1 cursor-crosshair z-20 shadow-xs hover:scale-125 transition-transform"
+                            title="Drag to auto-fill cells"
+                          />
                         )}
                       </td>
                     );

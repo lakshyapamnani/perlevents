@@ -1,7 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
-import { X, UserPlus, Shield, AlertCircle, CheckCircle2, KeyRound, Pencil, Save, Eye, EyeOff, ShieldCheck } from 'lucide-react';
+import { X, UserPlus, Shield, AlertCircle, CheckCircle2, KeyRound, Pencil, Save, Eye, EyeOff, ShieldCheck, Lock } from 'lucide-react';
 import { UserProfile } from '../../types';
+import { DEFAULT_USER_CREDENTIALS } from '../../services/seedData';
+import { authenticateWithFirebase, isFirebaseConfigured } from '../../services/firebase';
 
 interface CreateAccountantModalProps {
   isOpen: boolean;
@@ -30,7 +32,7 @@ export const CreateAccountantModal: React.FC<CreateAccountantModalProps> = ({
   onClose,
   accountantToEdit = null,
 }) => {
-  const { provisionEmployee, updateEmployee } = useAuth();
+  const { currentUser, provisionEmployee, updateEmployee } = useAuth();
   const isEditing = Boolean(accountantToEdit);
 
   const [fullName, setFullName] = useState('');
@@ -44,6 +46,7 @@ export const CreateAccountantModal: React.FC<CreateAccountantModalProps> = ({
   );
   const [notes, setNotes] = useState('');
   const [initialPassword, setInitialPassword] = useState('');
+  const [adminPassword, setAdminPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -78,6 +81,7 @@ export const CreateAccountantModal: React.FC<CreateAccountantModalProps> = ({
       setNotes('');
       setInitialPassword('account123');
     }
+    setAdminPassword('');
     setError(null);
     setSuccessResult(null);
   }, [accountantToEdit, isOpen]);
@@ -136,6 +140,29 @@ export const CreateAccountantModal: React.FC<CreateAccountantModalProps> = ({
           setError(res.error || 'Failed to update accountant profile.');
         }
       } else {
+        // Verify Admin password before creating accountant account
+        if (!adminPassword.trim()) {
+          setError('Please enter your Admin password to authorize account creation.');
+          setIsSubmitting(false);
+          return;
+        }
+        const adminEmail = (currentUser?.email || '').toLowerCase();
+        const expectedLocalPwd =
+          currentUser?.password ||
+          currentUser?.initialPassword ||
+          DEFAULT_USER_CREDENTIALS[adminEmail]?.password ||
+          'admin123';
+        let isAdminVerified = adminPassword.trim() === expectedLocalPwd;
+        if (!isAdminVerified && isFirebaseConfigured() && adminEmail) {
+          const fbCheck = await authenticateWithFirebase(adminEmail, adminPassword.trim());
+          isAdminVerified = fbCheck.success;
+        }
+        if (!isAdminVerified) {
+          setError('Invalid Admin password. Accountant creation denied.');
+          setIsSubmitting(false);
+          return;
+        }
+
         const res = await provisionEmployee({
           fullName: fullName.trim(),
           email: email.trim(),
@@ -414,6 +441,26 @@ export const CreateAccountantModal: React.FC<CreateAccountantModalProps> = ({
                   className="w-full px-3 py-2 bg-stone-50 dark:bg-stone-950 border border-stone-200 dark:border-stone-800 rounded-xl text-xs text-stone-900 dark:text-stone-100 focus:outline-hidden focus:border-emerald-600"
                 />
               </div>
+              {/* Admin Password Authorization (for new account creation) */}
+              {!isEditing && (
+                <div className="p-3.5 rounded-xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 space-y-1.5">
+                  <label className="block text-xs font-bold text-amber-900 dark:text-amber-300 flex items-center gap-1.5">
+                    <Lock className="w-3.5 h-3.5" />
+                    <span>Admin Password Authorization *</span>
+                  </label>
+                  <input
+                    type="password"
+                    required
+                    value={adminPassword}
+                    onChange={(e) => setAdminPassword(e.target.value)}
+                    placeholder="Enter your Admin password to confirm"
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-amber-300 dark:border-amber-700 bg-white dark:bg-stone-900 text-stone-900 dark:text-stone-100 outline-none focus:ring-2 focus:ring-amber-500"
+                  />
+                  <p className="text-[10px] text-amber-800 dark:text-amber-400">
+                    Required to authorize creating a new accountant account.
+                  </p>
+                </div>
+              )}
             </form>
           )}
         </div>

@@ -89,9 +89,11 @@ import {
   writeRealtimeNode,
   listenToRealtimeNode,
   fetchRealtimeState,
+  writeBackupSnapshot,
 } from './firebase';
 
 const STORAGE_KEY_PREFIX = 'pearlexperiences_clean_v1_';
+const BACKUP_STORAGE_KEY = 'pearlexperiences_backup_v1_state';
 
 export interface FirebaseConfigOptions {
   apiKey: string;
@@ -151,6 +153,71 @@ class RealtimeDatabaseEngine {
   private broadcastChannel: BroadcastChannel | null = null;
   public isLiveFirebase: boolean = false;
   public firebaseConfig: FirebaseConfigOptions | null = null;
+  private hasSyncedFromFirebase: boolean = false;
+  private isSyncedWithCloud: boolean = true;
+  private pendingCloudPush: boolean = false;
+  private lastCloudSyncAt: string | null = null;
+
+  private hasBusinessData(s: Partial<DatabaseState> | null | undefined): boolean {
+    if (!s || typeof s !== 'object') return false;
+    return (
+      Object.keys(s.events || {}).length > 0 ||
+      Object.keys(s.banquets || {}).length > 0 ||
+      Object.keys(s.clients || {}).length > 0 ||
+      Object.keys(s.sales || {}).length > 0 ||
+      Object.keys(s.invoices || {}).length > 0 ||
+      Object.keys(s.payments || {}).length > 0 ||
+      Object.keys(s.leads || {}).length > 0
+    );
+  }
+
+  private saveBackupLocalStorage(state: DatabaseState) {
+    if (typeof window === 'undefined') return;
+    try {
+      const existingRaw = localStorage.getItem(BACKUP_STORAGE_KEY);
+      if (existingRaw && !this.hasBusinessData(state)) {
+        const existingParsed = JSON.parse(existingRaw);
+        if (this.hasBusinessData(existingParsed)) {
+          // Never overwrite a populated backup with an empty state
+          return;
+        }
+      }
+      localStorage.setItem(BACKUP_STORAGE_KEY, JSON.stringify(state));
+    } catch (_) {}
+  }
+
+  public getCloudSyncStatus() {
+    return {
+      isSyncedWithCloud: this.isSyncedWithCloud,
+      pendingCloudPush: this.pendingCloudPush,
+      lastCloudSyncAt: this.lastCloudSyncAt,
+      hasSyncedFromFirebase: this.hasSyncedFromFirebase,
+    };
+  }
+
+  public async forcePushToCloud(): Promise<{ success: boolean; error?: string }> {
+    if (!isFirebaseConfigured()) {
+      return { success: false, error: 'Firebase is not configured.' };
+    }
+    try {
+      const ok = await writeRealtimeNode('pearlexperiences/state', this.state);
+      if (this.hasBusinessData(this.state)) {
+        writeBackupSnapshot(this.state, true).catch(() => {});
+      }
+      if (ok) {
+        this.hasSyncedFromFirebase = true;
+        this.isSyncedWithCloud = true;
+        this.pendingCloudPush = false;
+        this.lastCloudSyncAt = new Date().toISOString();
+        this.saveBackupLocalStorage(this.state);
+        this.notify();
+        return { success: true };
+      }
+      return { success: false, error: 'Failed to push state to Firebase.' };
+    } catch (err: any) {
+      return { success: false, error: err?.message || 'Cloud push failed.' };
+    }
+  }
 
   constructor() {
     this.state = this.loadInitialState();
@@ -206,11 +273,19 @@ class RealtimeDatabaseEngine {
     if (!isFirebaseConfigured()) return;
     try {
       const remoteState = await fetchRealtimeState();
+      this.hasSyncedFromFirebase = true;
       if (remoteState && typeof remoteState === 'object') {
         this.applyRemoteState(remoteState);
+      } else if (this.hasBusinessData(this.state)) {
+        this.isSyncedWithCloud = false;
+        this.pendingCloudPush = true;
+        this.notify();
       }
     } catch (e) {
+      this.isSyncedWithCloud = false;
+      this.pendingCloudPush = this.hasBusinessData(this.state);
       console.warn('Realtime Database initial sync notice:', e);
+      this.notify();
     }
   }
 
@@ -220,6 +295,17 @@ class RealtimeDatabaseEngine {
    */
   public applyRemoteState(remoteState: any): void {
     if (!remoteState || typeof remoteState !== 'object') return;
+    this.hasSyncedFromFirebase = true;
+
+    // Guard: If remote Firebase state has no business data (e.g. wiped/empty),
+    // never wipe local cached/backup business data. Mark pendingCloudPush so Admin can push it back.
+    if (!this.hasBusinessData(remoteState) && this.hasBusinessData(this.state)) {
+      this.isSyncedWithCloud = false;
+      this.pendingCloudPush = true;
+      this.saveBackupLocalStorage(this.state);
+      this.notify();
+      return;
+    }
 
     // Merge deleted IDs from remote and local
     const mergedDeletedIds: Record<string, number> = {
@@ -573,8 +659,12 @@ class RealtimeDatabaseEngine {
 
     try {
       localStorage.setItem(`${STORAGE_KEY_PREFIX}state`, JSON.stringify(this.state));
+      this.saveBackupLocalStorage(this.state);
     } catch (_) {}
 
+    this.isSyncedWithCloud = true;
+    this.pendingCloudPush = false;
+    this.lastCloudSyncAt = new Date().toISOString();
     this.notify();
   }
 
@@ -584,7 +674,7 @@ class RealtimeDatabaseEngine {
     }
 
     try {
-      const stored = localStorage.getItem(`${STORAGE_KEY_PREFIX}state`);
+      const stored = localStorage.getItem(`${STORAGE_KEY_PREFIX}state`) || localStorage.getItem(BACKUP_STORAGE_KEY);
       if (stored) {
         const parsed: DatabaseState = JSON.parse(stored);
         if (!parsed.settings || typeof parsed.settings !== 'object') {
@@ -819,6 +909,7 @@ class RealtimeDatabaseEngine {
     if (typeof window !== 'undefined') {
       try {
         localStorage.setItem(`${STORAGE_KEY_PREFIX}state`, JSON.stringify(state));
+        this.saveBackupLocalStorage(state);
         this.broadcastChannel?.postMessage({ type: 'SYNC_STATE' });
       } catch (e) {
         console.error('Failed to write to localStorage:', e);
@@ -826,7 +917,31 @@ class RealtimeDatabaseEngine {
     }
 
     if (isFirebaseConfigured()) {
-      writeRealtimeNode('pearlexperiences/state', state).catch(() => {});
+      if (this.hasBusinessData(state)) {
+        writeBackupSnapshot(state).catch(() => {});
+      }
+      if (!this.hasSyncedFromFirebase) {
+        this.isSyncedWithCloud = false;
+        this.pendingCloudPush = true;
+        return;
+      }
+      writeRealtimeNode('pearlexperiences/state', state)
+        .then((ok) => {
+          if (ok) {
+            this.isSyncedWithCloud = true;
+            this.pendingCloudPush = false;
+            this.lastCloudSyncAt = new Date().toISOString();
+          } else {
+            this.isSyncedWithCloud = false;
+            this.pendingCloudPush = true;
+          }
+          this.notify();
+        })
+        .catch(() => {
+          this.isSyncedWithCloud = false;
+          this.pendingCloudPush = true;
+          this.notify();
+        });
     }
   }
 

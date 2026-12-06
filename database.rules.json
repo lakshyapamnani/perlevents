@@ -2,7 +2,15 @@
   "rules": {
     "pearlexperiences": {
       ".read": true,
-      ".write": true
+      ".write": true,
+      "backups": {
+        "snapshots": {
+          "$snapId": {
+            ".read": false,
+            ".write": "!data.exists() && newData.exists()"
+          }
+        }
+      }
     },
     "users": {
       "$uid": {
