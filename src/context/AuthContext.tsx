@@ -73,8 +73,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return unsubscribe;
   }, []);
 
+  const deletedIds = dbState?.deletedRecordIds || {};
   const allUsersMap: Record<string, UserProfile> = {
-    ...initialUsers.reduce((acc, u) => ({ ...acc, [u.uid]: u }), {}),
+    ...initialUsers.reduce((acc, u) => (deletedIds[u.uid] ? acc : { ...acc, [u.uid]: u }), {}),
     ...(dbState?.users || {}),
   };
   const allUsersList = Object.values(allUsersMap).filter(

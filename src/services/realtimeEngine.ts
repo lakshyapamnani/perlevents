@@ -646,9 +646,9 @@ class RealtimeDatabaseEngine {
         }
       });
 
-      // Guarantee standard active role accounts exist
+      // Guarantee standard active role accounts exist unless explicitly deleted
       initialUsers.forEach((u) => {
-        if (!this.state.users[u.uid]) {
+        if (!this.state.users[u.uid] && !mergedDeletedIds[u.uid]) {
           this.state.users[u.uid] = { ...u };
         }
       });
@@ -1232,7 +1232,9 @@ class RealtimeDatabaseEngine {
     const userName = user.fullName;
     const userEmail = user.email;
 
-    // Delete user from state
+    // Delete user from state and record in deletedRecordIds so it never resurrects
+    if (!this.state.deletedRecordIds) this.state.deletedRecordIds = {};
+    this.state.deletedRecordIds[uid] = Date.now();
     delete this.state.users[uid];
 
     // Clean up any assigned references in banquets
