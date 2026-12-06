@@ -56,6 +56,7 @@ export interface Banquet {
   address: string;
   description: string;
   capacity: number;
+  rooms?: number;
   facilities: string[];
   basePrice: number;
   pricingNotes: string;

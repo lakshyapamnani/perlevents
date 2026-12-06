@@ -13,7 +13,11 @@ import {
   PanelLeftOpen,
   LogOut,
   Landmark,
+  Cloud,
+  CloudUpload,
+  RefreshCw,
 } from 'lucide-react';
+import { realtimeEngine } from '../../services/realtimeEngine';
 import { UserRole } from '../../types';
 
 interface HeaderProps {
@@ -35,6 +39,18 @@ export const Header: React.FC<HeaderProps> = ({
 }) => {
   const { currentUser, logout } = useAuth();
   const { settings } = useData();
+  const [isPushingCloud, setIsPushingCloud] = React.useState(false);
+
+  const cloudStatus = realtimeEngine.getCloudSyncStatus();
+
+  const handlePushToCloud = async () => {
+    setIsPushingCloud(true);
+    const res = await realtimeEngine.forcePushToCloud();
+    setIsPushingCloud(false);
+    if (!res.success) {
+      alert(res.error || 'Failed to push local data to Firebase Cloud.');
+    }
+  };
 
   const roleBadgeConfig: Record<
     UserRole,
@@ -137,8 +153,34 @@ export const Header: React.FC<HeaderProps> = ({
           <span className="text-stone-600 dark:text-stone-400">{todayFormatted}</span>
         </div>
 
-        {/* Right: Role indicator + Sign Out */}
+        {/* Right: Cloud Sync (Admin) + Role indicator + Sign Out */}
         <div className="flex items-center gap-2.5">
+          {currentRole === 'admin' && (
+            cloudStatus.pendingCloudPush || !cloudStatus.isSyncedWithCloud ? (
+              <button
+                onClick={handlePushToCloud}
+                disabled={isPushingCloud}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-amber-950 bg-amber-300 hover:bg-amber-400 border border-amber-400 rounded-lg transition-colors shadow-sm min-h-[38px] disabled:opacity-60"
+                title="Local changes or backup not yet synced with Firebase Cloud. Click to push now."
+              >
+                {isPushingCloud ? (
+                  <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <CloudUpload className="w-3.5 h-3.5" />
+                )}
+                <span>{isPushingCloud ? 'Pushing...' : 'Push to Cloud'}</span>
+              </button>
+            ) : (
+              <span
+                className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 rounded-lg min-h-[38px]"
+                title={cloudStatus.lastCloudSyncAt ? `Last synced: ${new Date(cloudStatus.lastCloudSyncAt).toLocaleTimeString()}` : 'Synced with Firebase & Local Backup'}
+              >
+                <Cloud className="w-3.5 h-3.5" />
+                <span>Cloud Synced</span>
+              </span>
+            )
+          )}
+
           {onOpenDirectSale && (
             <button
               onClick={onOpenDirectSale}

@@ -124,7 +124,7 @@ export const BanquetsModule: React.FC<BanquetsModuleProps> = ({ onCheckAvailabil
                       Capacity
                     </span>
                     <span className="font-bold text-stone-900 dark:text-stone-100">
-                      {b.capacity} Guests
+                      {b.capacity} Guests{b.rooms && b.rooms > 0 ? ` · ${b.rooms} Rooms` : ''}
                     </span>
                   </div>
                   <div>
