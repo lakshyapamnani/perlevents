@@ -100,9 +100,9 @@ export const EditEventModal: React.FC<EditEventModalProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
-  // Prepopulate form when event changes or modal opens
+  // Prepopulate form ONLY when modal opens or a different event ID is selected
   useEffect(() => {
-    if (event) {
+    if (event && isOpen) {
       setName(event.name || '');
       setEventType(event.eventType || 'Wedding');
       setBanquetId(event.banquetId || '');
@@ -138,7 +138,7 @@ export const EditEventModal: React.FC<EditEventModalProps> = ({
       setError(null);
       setSuccessMsg(null);
     }
-  }, [event, isOpen, currentUser]);
+  }, [event?.id, isOpen]);
 
   const handleItemChange = (
     id: string,
