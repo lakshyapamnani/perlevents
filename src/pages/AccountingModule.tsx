@@ -9,21 +9,27 @@ import {
   PanelLeftClose,
   X,
   Scale,
+  Receipt,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useData } from '../context/DataContext';
+import { Invoice } from '../types';
 
-// Active 4 Views
+// Active Views
 import { AccountingDashboardView } from './accounting/AccountingDashboardView';
 import { PartnerFinancialsView } from './accounting/PartnerFinancialsView';
 import { SpreadsheetWorkspaceView } from './accounting/SpreadsheetWorkspaceView';
 import { PendingPaymentsView } from './accounting/PendingPaymentsView';
+import { InvoicesModule } from './InvoicesModule';
+import { InvoiceModal } from '../components/modals/InvoiceModal';
+import { EventFinanceModal } from '../components/modals/EventFinanceModal';
 
 export type AccountingTab =
   | 'sales_dashboard'
   | 'partners'
   | 'sheets'
-  | 'pending_payments';
+  | 'pending_payments'
+  | 'invoices';
 
 export interface AccountingModuleProps {
   onBack?: () => void;
@@ -40,6 +46,9 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
   const { events } = useData();
 
   const [activeTab, setActiveTab] = useState<AccountingTab>('sales_dashboard');
+  const [isInvoiceModalOpen, setIsInvoiceModalOpen] = useState(false);
+  const [selectedInvoiceToView, setSelectedInvoiceToView] = useState<Invoice | null>(null);
+  const [selectedFinanceEventId, setSelectedFinanceEventId] = useState<string | null>(null);
 
   // Desktop collapse state matching AdminSidebar
   const [isCollapsed, setIsCollapsed] = useState<boolean>(() => {
@@ -74,16 +83,17 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
     icon: React.ElementType;
     badge?: number;
   }> = [
-    { id: 'sales_dashboard', label: 'Sales Dashboard', icon: TrendingUp },
-    { id: 'partners', label: 'Partners', icon: Users },
-    { id: 'sheets', label: 'Sheets', icon: FileSpreadsheet },
-    {
-      id: 'pending_payments',
-      label: 'Pending Payments',
-      icon: Clock,
-      badge: pendingPaymentsCount > 0 ? pendingPaymentsCount : undefined,
-    },
-  ];
+      { id: 'sales_dashboard', label: 'Sales Dashboard', icon: TrendingUp },
+      { id: 'partners', label: 'Partners', icon: Users },
+      { id: 'sheets', label: 'Sheets', icon: FileSpreadsheet },
+      {
+        id: 'pending_payments',
+        label: 'Pending Payments',
+        icon: Clock,
+        badge: pendingPaymentsCount > 0 ? pendingPaymentsCount : undefined,
+      },
+      { id: 'invoices', label: 'Invoices', icon: Receipt },
+    ];
 
   const activeItemDetails = navItems.find((item) => item.id === activeTab);
 
@@ -111,15 +121,13 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
         {/* If Admin: Back Option at the top of the sidebar */}
         {(onBack || currentUser?.role === 'admin') && onBack && (
           <div
-            className={`border-b border-stone-200/80 dark:border-stone-800 ${
-              isCollapsed ? 'p-2 flex justify-center' : 'p-3'
-            }`}
+            className={`border-b border-stone-200/80 dark:border-stone-800 ${isCollapsed ? 'p-2 flex justify-center' : 'p-3'
+              }`}
           >
             <button
               onClick={onBack}
-              className={`w-full flex items-center gap-2 rounded-xl bg-stone-200/80 hover:bg-stone-300 dark:bg-stone-800 dark:hover:bg-stone-700 text-stone-800 dark:text-stone-200 text-xs font-bold transition-all shadow-2xs ${
-                isCollapsed ? 'justify-center p-2' : 'px-3 py-2'
-              }`}
+              className={`w-full flex items-center gap-2 rounded-xl bg-stone-200/80 hover:bg-stone-300 dark:bg-stone-800 dark:hover:bg-stone-700 text-stone-800 dark:text-stone-200 text-xs font-bold transition-all shadow-2xs ${isCollapsed ? 'justify-center p-2' : 'px-3 py-2'
+                }`}
               title="Back to Admin Dashboard"
             >
               <ArrowLeft className="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
@@ -130,9 +138,8 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
 
         {/* Brand / Logo & Collapse Toggle Bar */}
         <div
-          className={`border-b border-stone-200/80 dark:border-stone-800 flex items-center transition-all ${
-            isCollapsed ? 'p-3 flex-col gap-2 justify-center' : 'p-4 justify-between'
-          }`}
+          className={`border-b border-stone-200/80 dark:border-stone-800 flex items-center transition-all ${isCollapsed ? 'p-3 flex-col gap-2 justify-center' : 'p-4 justify-between'
+            }`}
         >
           {isCollapsed ? (
             <>
@@ -192,9 +199,8 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
 
         {/* Navigation Links: 4 clean tabs */}
         <nav
-          className={`flex-1 overflow-y-auto space-y-1 transition-all ${
-            isCollapsed ? 'px-2 py-3' : 'px-3 py-3'
-          }`}
+          className={`flex-1 overflow-y-auto space-y-1 transition-all ${isCollapsed ? 'px-2 py-3' : 'px-3 py-3'
+            }`}
         >
           {!isCollapsed && (
             <div className="pt-1 pb-1.5 px-3 text-[10px] font-bold uppercase tracking-wider text-stone-500 dark:text-stone-400 truncate">
@@ -216,24 +222,21 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                 aria-label={item.label}
                 className={`
                   transition-all duration-150 group relative
-                  ${
-                    isCollapsed
-                      ? 'w-10 h-10 mx-auto rounded-xl flex items-center justify-center my-1'
-                      : 'w-full flex items-center gap-3 px-3 py-2.5 text-xs font-semibold rounded-lg min-h-[40px]'
+                  ${isCollapsed
+                    ? 'w-10 h-10 mx-auto rounded-xl flex items-center justify-center my-1'
+                    : 'w-full flex items-center gap-3 px-3 py-2.5 text-xs font-semibold rounded-lg min-h-[40px]'
                   }
-                  ${
-                    isActive
-                      ? 'bg-emerald-800 text-white dark:bg-emerald-700 shadow-sm'
-                      : 'text-stone-600 dark:text-stone-400 hover:bg-stone-200/60 dark:hover:bg-stone-800 hover:text-stone-900 dark:hover:text-stone-100'
+                  ${isActive
+                    ? 'bg-emerald-800 text-white dark:bg-emerald-700 shadow-sm'
+                    : 'text-stone-600 dark:text-stone-400 hover:bg-stone-200/60 dark:hover:bg-stone-800 hover:text-stone-900 dark:hover:text-stone-100'
                   }
                 `}
               >
                 <span
-                  className={`flex-shrink-0 transition-transform ${
-                    isActive
+                  className={`flex-shrink-0 transition-transform ${isActive
                       ? 'text-white'
                       : 'text-stone-600 dark:text-stone-400 group-hover:scale-110'
-                  }`}
+                    }`}
                 >
                   <Icon className="w-4 h-4" />
                 </span>
@@ -242,11 +245,10 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
 
                 {!isCollapsed && item.badge !== undefined && (
                   <span
-                    className={`ml-auto px-1.5 py-0.5 rounded-full text-[10px] font-bold ${
-                      isActive
+                    className={`ml-auto px-1.5 py-0.5 rounded-full text-[10px] font-bold ${isActive
                         ? 'bg-white text-emerald-900'
                         : 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
-                    }`}
+                      }`}
                   >
                     {item.badge}
                   </span>
@@ -265,9 +267,8 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
 
         {/* Footer info: Matches AdminSidebar */}
         <div
-          className={`border-t border-stone-200 dark:border-stone-800 transition-all ${
-            isCollapsed ? 'p-3 flex justify-center' : 'p-3'
-          }`}
+          className={`border-t border-stone-200 dark:border-stone-800 transition-all ${isCollapsed ? 'p-3 flex justify-center' : 'p-3'
+            }`}
         >
           {isCollapsed ? (
             <div
@@ -331,14 +332,47 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
           </div>
         )}
 
-        {/* Active 4 Views */}
+        {/* Active Views */}
         {activeTab === 'sales_dashboard' && (
           <AccountingDashboardView onNavigateTab={(tab) => setActiveTab(tab)} />
         )}
         {activeTab === 'partners' && <PartnerFinancialsView />}
         {activeTab === 'sheets' && <SpreadsheetWorkspaceView />}
         {activeTab === 'pending_payments' && <PendingPaymentsView />}
+        {activeTab === 'invoices' && (
+          <InvoicesModule
+            onOpenCreateInvoice={() => {
+              setSelectedInvoiceToView(null);
+              setIsInvoiceModalOpen(true);
+            }}
+            onViewInvoice={(inv) => {
+              setSelectedInvoiceToView(inv);
+              setIsInvoiceModalOpen(true);
+            }}
+            onOpenRecordPayment={(eventId) => setSelectedFinanceEventId(eventId)}
+          />
+        )}
       </main>
+
+      {isInvoiceModalOpen && (
+        <InvoiceModal
+          isOpen={isInvoiceModalOpen}
+          onClose={() => {
+            setIsInvoiceModalOpen(false);
+            setSelectedInvoiceToView(null);
+          }}
+          invoiceToView={selectedInvoiceToView}
+          onOpenRecordPayment={(eventId) => setSelectedFinanceEventId(eventId)}
+        />
+      )}
+
+      {selectedFinanceEventId && (
+        <EventFinanceModal
+          isOpen={Boolean(selectedFinanceEventId)}
+          onClose={() => setSelectedFinanceEventId(null)}
+          eventId={selectedFinanceEventId}
+        />
+      )}
     </div>
   );
 };
