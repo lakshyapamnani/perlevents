@@ -616,30 +616,47 @@ export const SpreadsheetWorkspaceView: React.FC = () => {
       const result = event.target?.result;
       if (!result) return;
 
-      const newCells: Record<string, SpreadsheetCellData> = { ...activeSheet.cells };
-      let maxRows = activeSheet.rowCount;
-      let maxCols = activeSheet.colCount;
-
       if (isExcel) {
         const wb = XLSX.read(result, { type: 'array' });
-        const firstSheetName = wb.SheetNames[0];
-        const ws = wb.Sheets[firstSheetName];
-        const rows: any[][] = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
-        maxRows = Math.max(maxRows, rows.length + 5);
-        rows.forEach((cols, rIdx) => {
-          maxCols = Math.max(maxCols, cols.length);
-          cols.forEach((val, cIdx) => {
-            const clean = String(val ?? '').trim();
-            if (clean !== '') {
-              const coord = `${colIndexToLetter(cIdx)}${rIdx + 1}`;
-              newCells[coord] = { value: clean };
-            }
+        const importedSheets: SpreadsheetSheet[] = wb.SheetNames.map((sheetName, idx) => {
+          const ws = wb.Sheets[sheetName];
+          const rows: any[][] = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+          const sheetCells: Record<string, SpreadsheetCellData> = {};
+          let maxCols = 10;
+          rows.forEach((cols, rIdx) => {
+            maxCols = Math.max(maxCols, cols.length);
+            cols.forEach((val, cIdx) => {
+              const clean = String(val ?? '').trim();
+              if (clean !== '') {
+                const coord = `${colIndexToLetter(cIdx)}${rIdx + 1}`;
+                sheetCells[coord] = { value: clean };
+              }
+            });
           });
+          return {
+            id: `sheet_imp_${Date.now()}_${idx}`,
+            name: sheetName,
+            rowCount: Math.max(40, rows.length + 5),
+            colCount: maxCols,
+            cells: sheetCells,
+          };
         });
+
+        if (importedSheets.length > 0) {
+          commitWorkbookState({
+            ...workbook,
+            title: file.name.replace(/\.(xlsx|xls)$/i, ''),
+            activeSheetId: importedSheets[0].id,
+            sheets: importedSheets,
+          });
+          setActiveSheetId(importedSheets[0].id);
+          setSelectedCell('A1');
+        }
       } else {
         const text = result as string;
         const lines = text.split(/\r?\n/);
-        maxRows = Math.max(maxRows, lines.length + 5);
+        const sheetCells: Record<string, SpreadsheetCellData> = {};
+        let maxCols = 10;
         lines.forEach((line, rIdx) => {
           const cols = line.split(',');
           maxCols = Math.max(maxCols, cols.length);
@@ -647,23 +664,28 @@ export const SpreadsheetWorkspaceView: React.FC = () => {
             const clean = val.replace(/^"|"$/g, '').trim();
             if (clean) {
               const coord = `${colIndexToLetter(cIdx)}${rIdx + 1}`;
-              newCells[coord] = { value: clean };
+              sheetCells[coord] = { value: clean };
             }
           });
         });
-      }
 
-      const newSheets = workbook.sheets.map((s) => {
-        if (s.id !== activeSheet.id) return s;
-        return {
-          ...s,
-          rowCount: maxRows,
+        const csvSheet: SpreadsheetSheet = {
+          id: `sheet_imp_${Date.now()}`,
+          name: file.name.replace(/\.csv$/i, ''),
+          rowCount: Math.max(40, lines.length + 5),
           colCount: maxCols,
-          cells: newCells,
+          cells: sheetCells,
         };
-      });
 
-      commitWorkbookState({ ...workbook, sheets: newSheets });
+        commitWorkbookState({
+          ...workbook,
+          title: file.name.replace(/\.csv$/i, ''),
+          activeSheetId: csvSheet.id,
+          sheets: [csvSheet],
+        });
+        setActiveSheetId(csvSheet.id);
+        setSelectedCell('A1');
+      }
     };
     if (isExcel) {
       reader.readAsArrayBuffer(file);
@@ -800,6 +822,48 @@ export const SpreadsheetWorkspaceView: React.FC = () => {
             className="px-2.5 py-1 text-xs font-semibold text-stone-700 bg-stone-100 hover:bg-stone-200 rounded transition-colors"
           >
             + Cols
+          </button>
+          <button
+            onClick={() => {
+              if (window.confirm(`Clear all cells in "${activeSheet.name}"?`)) {
+                const newSheets = workbook.sheets.map((s) =>
+                  s.id === activeSheet.id ? { ...s, cells: {} } : s
+                );
+                commitWorkbookState({ ...workbook, sheets: newSheets });
+                setSelectionEnd(null);
+              }
+            }}
+            className="px-2.5 py-1 text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded transition-colors flex items-center gap-1"
+            title="Clear all cells in current sheet"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+            <span>Clear Sheet</span>
+          </button>
+          <button
+            onClick={() => {
+              if (window.confirm('Clear ALL sheets and reset to a single blank Sheet 1?')) {
+                const blankSheet: SpreadsheetSheet = {
+                  id: `sheet_${Date.now()}`,
+                  name: 'Sheet 1',
+                  rowCount: 40,
+                  colCount: 15,
+                  cells: {},
+                };
+                commitWorkbookState({
+                  ...workbook,
+                  title: 'Pearl Experiences Finance',
+                  activeSheetId: blankSheet.id,
+                  sheets: [blankSheet],
+                });
+                setActiveSheetId(blankSheet.id);
+                setSelectedCell('A1');
+                setSelectionEnd(null);
+              }
+            }}
+            className="px-2.5 py-1 text-xs font-semibold text-rose-800 bg-rose-100 hover:bg-rose-200 border border-rose-300 rounded transition-colors"
+            title="Remove all sheets and reset to blank Sheet 1"
+          >
+            Clear All Sheets
           </button>
 
           <div className="h-4 w-[1px] bg-stone-300 mx-1" />
