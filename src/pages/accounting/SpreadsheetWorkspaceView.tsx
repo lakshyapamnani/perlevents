@@ -85,7 +85,7 @@ function expandRange(rangeStr: string): string[] {
 }
 
 export const SpreadsheetWorkspaceView: React.FC = () => {
-  const { spreadsheets, saveSpreadsheetWorkbook } = useData();
+  const { spreadsheets, saveSpreadsheetWorkbook, deleteSpreadsheetWorkbook } = useData();
 
   const workbookList = useMemo(() => {
     const list = Object.values(spreadsheets || {});
@@ -227,18 +227,17 @@ export const SpreadsheetWorkspaceView: React.FC = () => {
     }
   }, [spreadsheets]);
 
-  // Current active sheet
+  // Current active sheet (always guarantee cells: {} even if Firebase stripped empty objects)
   const activeSheet: SpreadsheetSheet = useMemo(() => {
-    return (
-      workbook.sheets.find((s) => s.id === activeSheetId) ||
-      workbook.sheets[0] || {
-        id: 'default',
-        name: 'Sheet 1',
-        rowCount: 40,
-        colCount: 15,
-        cells: {},
-      }
-    );
+    const sheets = Array.isArray(workbook?.sheets) ? workbook.sheets : [];
+    const found = sheets.find((s) => s.id === activeSheetId) || sheets[0];
+    return {
+      id: found?.id || 'default',
+      name: found?.name || 'Sheet 1',
+      rowCount: found?.rowCount || 40,
+      colCount: found?.colCount || 15,
+      cells: found?.cells || {},
+    };
   }, [workbook, activeSheetId]);
 
   // Live Excel KPIs computed directly from the active sheet
@@ -858,7 +857,22 @@ export const SpreadsheetWorkspaceView: React.FC = () => {
                       </p>
                     </div>
                   </div>
-                  <FolderOpen className="h-4 w-4 text-stone-400 group-hover:text-emerald-600 shrink-0" />
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (window.confirm(`Are you sure you want to delete "${wb.title}"?`)) {
+                          deleteSpreadsheetWorkbook(wb.id);
+                        }
+                      }}
+                      className="p-1.5 rounded-lg text-stone-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
+                      title="Delete Sheet"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                    <FolderOpen className="h-4 w-4 text-stone-400 group-hover:text-emerald-600" />
+                  </div>
                 </div>
 
                 <div className="pt-3 border-t border-stone-100 dark:border-stone-800 flex items-center justify-between text-[11px] text-stone-500">
