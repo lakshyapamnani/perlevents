@@ -20,6 +20,9 @@ import {
   PlusCircle,
   HelpCircle,
   RefreshCw,
+  ArrowLeft,
+  FolderOpen,
+  Clock,
 } from 'lucide-react';
 import { useData } from '../../context/DataContext';
 import * as XLSX from 'xlsx';
@@ -84,16 +87,38 @@ function expandRange(rangeStr: string): string[] {
 export const SpreadsheetWorkspaceView: React.FC = () => {
   const { spreadsheets, saveSpreadsheetWorkbook } = useData();
 
-  // Load workbook from state or fallback to default
-  const defaultWb = useMemo(() => {
+  const workbookList = useMemo(() => {
     const list = Object.values(spreadsheets || {});
-    return list.length > 0 ? list[0] : initialDefaultWorkbook;
+    return list.sort(
+      (a, b) => new Date(b.updatedAt || 0).getTime() - new Date(a.updatedAt || 0).getTime()
+    );
   }, [spreadsheets]);
+
+  const [selectedWorkbookId, setSelectedWorkbookId] = useState<string | null>(null);
+
+  // Load active workbook or fallback to default
+  const defaultWb = useMemo(() => {
+    if (selectedWorkbookId && spreadsheets?.[selectedWorkbookId]) {
+      return spreadsheets[selectedWorkbookId];
+    }
+    return workbookList.length > 0 ? workbookList[0] : initialDefaultWorkbook;
+  }, [spreadsheets, selectedWorkbookId, workbookList]);
 
   const [workbook, setWorkbook] = useState<SpreadsheetWorkbook>(defaultWb);
   const [activeSheetId, setActiveSheetId] = useState<string>(
     defaultWb.activeSheetId || defaultWb.sheets[0]?.id || 'sheet_overview'
   );
+
+  // Sync local workbook when switching cards
+  useEffect(() => {
+    if (selectedWorkbookId && spreadsheets?.[selectedWorkbookId]) {
+      const target = spreadsheets[selectedWorkbookId];
+      setWorkbook(target);
+      setActiveSheetId(target.activeSheetId || target.sheets[0]?.id || 'default');
+      setHistory([target]);
+      setHistoryIndex(0);
+    }
+  }, [selectedWorkbookId]);
 
   // Undo / Redo history
   const [history, setHistory] = useState<SpreadsheetWorkbook[]>([defaultWb]);
@@ -606,92 +631,135 @@ export const SpreadsheetWorkspaceView: React.FC = () => {
   };
 
   // Import CSV into active sheet
-  const handleImportCSV = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  // Parse a single Excel/CSV File into a SpreadsheetWorkbook
+  const parseFileToWorkbook = (file: File, existingId?: string): Promise<SpreadsheetWorkbook> => {
+    return new Promise((resolve) => {
+      const isExcel = /\.(xlsx|xls)$/i.test(file.name);
+      const cleanTitle = file.name.replace(/\.(xlsx|xls|csv)$/i, '');
+      const wbId = existingId || `wb_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
+      const reader = new FileReader();
 
-    const isExcel = /\.(xlsx|xls)$/i.test(file.name);
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      const result = event.target?.result;
-      if (!result) return;
+      reader.onload = (event) => {
+        const result = event.target?.result;
+        if (!result) return;
 
-      if (isExcel) {
-        const wb = XLSX.read(result, { type: 'array' });
-        const importedSheets: SpreadsheetSheet[] = wb.SheetNames.map((sheetName, idx) => {
-          const ws = wb.Sheets[sheetName];
-          const rows: any[][] = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+        if (isExcel) {
+          const wb = XLSX.read(result, { type: 'array' });
+          const importedSheets: SpreadsheetSheet[] = wb.SheetNames.map((sheetName, idx) => {
+            const ws = wb.Sheets[sheetName];
+            const rows: any[][] = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+            const sheetCells: Record<string, SpreadsheetCellData> = {};
+            let maxCols = 10;
+            rows.forEach((cols, rIdx) => {
+              maxCols = Math.max(maxCols, cols.length);
+              cols.forEach((val, cIdx) => {
+                const clean = String(val ?? '').trim();
+                if (clean !== '') {
+                  const coord = `${colIndexToLetter(cIdx)}${rIdx + 1}`;
+                  sheetCells[coord] = { value: clean };
+                }
+              });
+            });
+            return {
+              id: `sheet_imp_${Date.now()}_${idx}`,
+              name: sheetName,
+              rowCount: Math.max(40, rows.length + 5),
+              colCount: maxCols,
+              cells: sheetCells,
+            };
+          });
+
+          const firstId = importedSheets[0]?.id || `sheet_${Date.now()}`;
+          resolve({
+            id: wbId,
+            title: cleanTitle,
+            activeSheetId: firstId,
+            updatedAt: new Date().toISOString(),
+            updatedBy: 'user',
+            sheets:
+              importedSheets.length > 0
+                ? importedSheets
+                : [{ id: firstId, name: 'Sheet 1', rowCount: 40, colCount: 15, cells: {} }],
+          });
+        } else {
+          const text = result as string;
+          const lines = text.split(/\r?\n/);
           const sheetCells: Record<string, SpreadsheetCellData> = {};
           let maxCols = 10;
-          rows.forEach((cols, rIdx) => {
+          lines.forEach((line, rIdx) => {
+            const cols = line.split(',');
             maxCols = Math.max(maxCols, cols.length);
             cols.forEach((val, cIdx) => {
-              const clean = String(val ?? '').trim();
-              if (clean !== '') {
+              const clean = val.replace(/^"|"$/g, '').trim();
+              if (clean) {
                 const coord = `${colIndexToLetter(cIdx)}${rIdx + 1}`;
                 sheetCells[coord] = { value: clean };
               }
             });
           });
-          return {
-            id: `sheet_imp_${Date.now()}_${idx}`,
-            name: sheetName,
-            rowCount: Math.max(40, rows.length + 5),
-            colCount: maxCols,
-            cells: sheetCells,
-          };
-        });
 
-        if (importedSheets.length > 0) {
-          commitWorkbookState({
-            ...workbook,
-            title: file.name.replace(/\.(xlsx|xls)$/i, ''),
-            activeSheetId: importedSheets[0].id,
-            sheets: importedSheets,
+          const csvSheetId = `sheet_imp_${Date.now()}`;
+          resolve({
+            id: wbId,
+            title: cleanTitle,
+            activeSheetId: csvSheetId,
+            updatedAt: new Date().toISOString(),
+            updatedBy: 'user',
+            sheets: [
+              {
+                id: csvSheetId,
+                name: cleanTitle,
+                rowCount: Math.max(40, lines.length + 5),
+                colCount: maxCols,
+                cells: sheetCells,
+              },
+            ],
           });
-          setActiveSheetId(importedSheets[0].id);
-          setSelectedCell('A1');
         }
+      };
+
+      if (isExcel) {
+        reader.readAsArrayBuffer(file);
       } else {
-        const text = result as string;
-        const lines = text.split(/\r?\n/);
-        const sheetCells: Record<string, SpreadsheetCellData> = {};
-        let maxCols = 10;
-        lines.forEach((line, rIdx) => {
-          const cols = line.split(',');
-          maxCols = Math.max(maxCols, cols.length);
-          cols.forEach((val, cIdx) => {
-            const clean = val.replace(/^"|"$/g, '').trim();
-            if (clean) {
-              const coord = `${colIndexToLetter(cIdx)}${rIdx + 1}`;
-              sheetCells[coord] = { value: clean };
-            }
-          });
-        });
-
-        const csvSheet: SpreadsheetSheet = {
-          id: `sheet_imp_${Date.now()}`,
-          name: file.name.replace(/\.csv$/i, ''),
-          rowCount: Math.max(40, lines.length + 5),
-          colCount: maxCols,
-          cells: sheetCells,
-        };
-
-        commitWorkbookState({
-          ...workbook,
-          title: file.name.replace(/\.csv$/i, ''),
-          activeSheetId: csvSheet.id,
-          sheets: [csvSheet],
-        });
-        setActiveSheetId(csvSheet.id);
-        setSelectedCell('A1');
+        reader.readAsText(file);
       }
-    };
-    if (isExcel) {
-      reader.readAsArrayBuffer(file);
-    } else {
-      reader.readAsText(file);
+    });
+  };
+
+  // Upload multiple Excel/CSV files as separate cards in gallery
+  const handleUploadNewFiles = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
+    for (const file of files) {
+      const newWb = await parseFileToWorkbook(file);
+      saveSpreadsheetWorkbook(newWb);
     }
+    e.target.value = '';
+  };
+
+  // Create a new blank workbook card
+  const handleCreateNewWorkbook = () => {
+    const blankId = `sheet_${Date.now()}`;
+    const newWb: SpreadsheetWorkbook = {
+      id: `wb_${Date.now()}_${Math.random().toString(36).substring(2, 5)}`,
+      title: `Untitled Sheet ${workbookList.length + 1}`,
+      activeSheetId: blankId,
+      updatedAt: new Date().toISOString(),
+      updatedBy: 'user',
+      sheets: [{ id: blankId, name: 'Sheet 1', rowCount: 40, colCount: 15, cells: {} }],
+    };
+    saveSpreadsheetWorkbook(newWb);
+    setSelectedWorkbookId(newWb.id);
+  };
+
+  // Update the currently opened sheet by uploading an updated Excel/CSV file
+  const handleImportCSV = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const updatedWb = await parseFileToWorkbook(file, workbook.id);
+    commitWorkbookState(updatedWb);
+    setActiveSheetId(updatedWb.activeSheetId);
+    setSelectedCell('A1');
     e.target.value = '';
   };
 
@@ -720,11 +788,115 @@ export const SpreadsheetWorkspaceView: React.FC = () => {
     }
   };
 
+  // GOOGLE SHEETS CARDS GALLERY VIEW (when no sheet is opened)
+  if (!selectedWorkbookId) {
+    return (
+      <div className="space-y-6">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-stone-200 dark:border-stone-800 gap-3">
+          <div>
+            <h2 className="text-xl font-bold text-stone-900 dark:text-stone-100 flex items-center gap-2">
+              <FileSpreadsheet className="h-5 w-5 text-emerald-700" />
+              <span>Finance Sheets</span>
+            </h2>
+            <p className="text-xs text-stone-600 dark:text-stone-400 mt-0.5">
+              Upload multiple Excel or CSV files, or create blank sheets. Click any card to open and edit.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="px-4 py-2 bg-emerald-800 hover:bg-emerald-900 text-white rounded-xl text-xs font-semibold shadow-xs flex items-center gap-1.5 cursor-pointer transition-colors">
+              <Upload className="w-4 h-4" />
+              <span>Upload Excel / CSV</span>
+              <input
+                type="file"
+                multiple
+                accept=".xlsx,.xls,.csv"
+                onChange={handleUploadNewFiles}
+                className="hidden"
+              />
+            </label>
+
+            <button
+              onClick={handleCreateNewWorkbook}
+              className="px-4 py-2 bg-stone-900 hover:bg-stone-800 dark:bg-stone-800 dark:hover:bg-stone-700 text-white rounded-xl text-xs font-semibold shadow-xs flex items-center gap-1.5 transition-colors"
+            >
+              <PlusCircle className="w-4 h-4" />
+              <span>New Blank Sheet</span>
+            </button>
+          </div>
+        </div>
+
+        {workbookList.length === 0 ? (
+          <div className="p-12 text-center bg-white dark:bg-stone-900 rounded-2xl border border-dashed border-stone-300 dark:border-stone-800 space-y-3">
+            <FileSpreadsheet className="w-10 h-10 text-emerald-600 mx-auto opacity-70" />
+            <div className="text-sm font-bold text-stone-800 dark:text-stone-200">
+              No Sheets Uploaded Yet
+            </div>
+            <p className="text-xs text-stone-500 max-w-md mx-auto">
+              Upload one or multiple Excel (`.xlsx`, `.xls`) or `.csv` files to view them as cards here.
+            </p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {workbookList.map((wb) => (
+              <div
+                key={wb.id}
+                onClick={() => setSelectedWorkbookId(wb.id)}
+                className="group p-5 rounded-2xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 shadow-xs hover:shadow-md hover:border-emerald-600 transition-all cursor-pointer flex flex-col justify-between space-y-4"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="h-10 w-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 flex items-center justify-center shrink-0 border border-emerald-200 dark:border-emerald-800">
+                      <FileSpreadsheet className="h-5 w-5" />
+                    </div>
+                    <div className="min-w-0">
+                      <h3 className="text-sm font-bold text-stone-900 dark:text-stone-100 truncate group-hover:text-emerald-700 dark:group-hover:text-emerald-400">
+                        {wb.title}
+                      </h3>
+                      <p className="text-[11px] text-stone-500 mt-0.5">
+                        {wb.sheets?.length || 1} sheet{(wb.sheets?.length || 1) === 1 ? '' : 's'}
+                      </p>
+                    </div>
+                  </div>
+                  <FolderOpen className="h-4 w-4 text-stone-400 group-hover:text-emerald-600 shrink-0" />
+                </div>
+
+                <div className="pt-3 border-t border-stone-100 dark:border-stone-800 flex items-center justify-between text-[11px] text-stone-500">
+                  <span className="inline-flex items-center gap-1">
+                    <Clock className="h-3 w-3" />
+                    {wb.updatedAt
+                      ? new Date(wb.updatedAt).toLocaleDateString('en-IN', {
+                          day: '2-digit',
+                          month: 'short',
+                          year: 'numeric',
+                        })
+                      : 'Saved'}
+                  </span>
+                  <span className="font-semibold text-emerald-700 dark:text-emerald-400 group-hover:underline">
+                    Open Sheet →
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-4">
       {/* Title & Toolbar */}
       <div className="bg-white p-3 rounded-xl border border-stone-200/80 shadow-sm flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
+          <button
+            onClick={() => setSelectedWorkbookId(null)}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs font-bold transition-colors"
+            title="Back to All Sheets"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            <span>All Sheets</span>
+          </button>
           <div className="h-9 w-9 rounded-lg bg-emerald-800 text-white flex items-center justify-center shadow-sm">
             <FileSpreadsheet className="h-5 w-5" />
           </div>
