@@ -578,9 +578,16 @@ class RealtimeDatabaseEngine {
       bankAccounts: remoteState.bankAccounts && typeof remoteState.bankAccounts === 'object'
         ? { ...this.state.bankAccounts, ...remoteState.bankAccounts }
         : this.state.bankAccounts,
-      spreadsheets: remoteState.spreadsheets && typeof remoteState.spreadsheets === 'object'
-        ? { ...this.state.spreadsheets, ...remoteState.spreadsheets }
-        : this.state.spreadsheets,
+      spreadsheets: (() => {
+        const merged =
+          remoteState.spreadsheets && typeof remoteState.spreadsheets === 'object'
+            ? { ...this.state.spreadsheets, ...remoteState.spreadsheets }
+            : { ...this.state.spreadsheets };
+        Object.keys(merged).forEach((id) => {
+          if (mergedDeletedIds[id]) delete merged[id];
+        });
+        return merged;
+      })(),
       incomeRecords: remoteState.incomeRecords && typeof remoteState.incomeRecords === 'object'
         ? { ...this.state.incomeRecords, ...remoteState.incomeRecords }
         : this.state.incomeRecords,

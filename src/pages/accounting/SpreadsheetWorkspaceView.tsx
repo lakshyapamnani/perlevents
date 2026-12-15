@@ -643,10 +643,14 @@ export const SpreadsheetWorkspaceView: React.FC = () => {
         if (!result) return;
 
         if (isExcel) {
-          const wb = XLSX.read(result, { type: 'array' });
+          const wb = XLSX.read(result, { type: 'array', cellDates: true });
           const importedSheets: SpreadsheetSheet[] = wb.SheetNames.map((sheetName, idx) => {
             const ws = wb.Sheets[sheetName];
-            const rows: any[][] = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+            const rows: any[][] = XLSX.utils.sheet_to_json(ws, {
+              header: 1,
+              defval: '',
+              raw: false,
+            });
             const sheetCells: Record<string, SpreadsheetCellData> = {};
             let maxCols = 10;
             rows.forEach((cols, rIdx) => {
@@ -725,12 +729,16 @@ export const SpreadsheetWorkspaceView: React.FC = () => {
     });
   };
 
-  // Upload multiple Excel/CSV files as separate cards in gallery
+  // Upload multiple Excel/CSV files as cards (replace existing if same name exists)
   const handleUploadNewFiles = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []);
     if (files.length === 0) return;
     for (const file of files) {
-      const newWb = await parseFileToWorkbook(file);
+      const cleanTitle = file.name.replace(/\.(xlsx|xls|csv)$/i, '').trim().toLowerCase();
+      const existingWb = workbookList.find(
+        (w) => w.title.trim().toLowerCase() === cleanTitle
+      );
+      const newWb = await parseFileToWorkbook(file, existingWb?.id);
       saveSpreadsheetWorkbook(newWb);
     }
     e.target.value = '';
