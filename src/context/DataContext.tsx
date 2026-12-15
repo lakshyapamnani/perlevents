@@ -972,11 +972,13 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const deleteSpreadsheetWorkbook = (workbookId: string) => {
     const state = realtimeEngine.getState();
+    if (!state.deletedRecordIds) state.deletedRecordIds = {};
+    state.deletedRecordIds[workbookId] = Date.now();
     if (state.spreadsheets && state.spreadsheets[workbookId]) {
       delete state.spreadsheets[workbookId];
-      realtimeEngine.saveState(state);
-      realtimeEngine.notify();
     }
+    realtimeEngine.saveState(state);
+    realtimeEngine.notify();
     return { success: true };
   };
 
