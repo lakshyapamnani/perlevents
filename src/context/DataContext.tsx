@@ -273,6 +273,7 @@ interface DataContextType {
   saveBankAccount: (account: BankAccount) => { success: boolean };
   deleteBankAccount: (id: string) => { success: boolean };
   saveSpreadsheetWorkbook: (workbook: SpreadsheetWorkbook) => { success: boolean };
+  deleteSpreadsheetWorkbook: (workbookId: string) => { success: boolean };
   updateApprovalThresholds: (thresholds: ApprovalThresholdConfig) => { success: boolean };
 }
 
@@ -969,6 +970,16 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return { success: true };
   };
 
+  const deleteSpreadsheetWorkbook = (workbookId: string) => {
+    const state = realtimeEngine.getState();
+    if (state.spreadsheets && state.spreadsheets[workbookId]) {
+      delete state.spreadsheets[workbookId];
+      realtimeEngine.saveState(state);
+      realtimeEngine.notify();
+    }
+    return { success: true };
+  };
+
   const updateApprovalThresholds = (thresholds: ApprovalThresholdConfig) => {
     const state = realtimeEngine.getState();
     state.approvalThresholds = thresholds;
@@ -1054,6 +1065,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         saveBankAccount,
         deleteBankAccount,
         saveSpreadsheetWorkbook,
+        deleteSpreadsheetWorkbook,
         updateApprovalThresholds,
       }}
     >
