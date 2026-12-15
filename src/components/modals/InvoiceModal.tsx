@@ -34,7 +34,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
   preselectedEventId,
   onOpenRecordPayment,
 }) => {
-  const { events, clients, banquets, settings, saveInvoice, payments } = useData();
+  const { events, clients, banquets, settings, saveInvoice, saveClient, payments } = useData();
   const { currentUser } = useAuth();
 
   const isViewingExisting = Boolean(invoiceToView);
@@ -43,6 +43,14 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
   const [selectedEventId, setSelectedEventId] = useState(
     invoiceToView?.eventId || preselectedEventId || events[0]?.id || ''
   );
+  const [selectedPartyId, setSelectedPartyId] = useState<string>(
+    invoiceToView?.clientId || ''
+  );
+  const [showAddParty, setShowAddParty] = useState(false);
+  const [newPartyName, setNewPartyName] = useState('');
+  const [newPartyPhone, setNewPartyPhone] = useState('');
+  const [newPartyEmail, setNewPartyEmail] = useState('');
+  const [newPartyAddress, setNewPartyAddress] = useState('');
   const [invoiceDate, setInvoiceDate] = useState(
     invoiceToView?.invoiceDate || new Date().toISOString().split('T')[0]
   );
@@ -90,7 +98,34 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
   if (!isOpen) return null;
 
   const currentEvent = events.find((e) => e.id === selectedEventId);
-  const currentClient = clients.find((c) => c.id === currentEvent?.clientId);
+  const currentClient = clients.find(
+    (c) => c.id === (selectedPartyId || currentEvent?.clientId)
+  );
+
+  const handleCreateParty = () => {
+    if (!newPartyName.trim() || !newPartyPhone.trim()) {
+      setError('Party Name and Phone are required.');
+      return;
+    }
+    const res = saveClient({
+      fullName: newPartyName.trim(),
+      primaryPhone: newPartyPhone.trim(),
+      whatsApp: newPartyPhone.trim(),
+      email: newPartyEmail.trim() || undefined,
+      address: newPartyAddress.trim() || undefined,
+    });
+    if (res.success && res.client) {
+      setSelectedPartyId(res.client.id);
+      setShowAddParty(false);
+      setNewPartyName('');
+      setNewPartyPhone('');
+      setNewPartyEmail('');
+      setNewPartyAddress('');
+      setError(null);
+    } else {
+      setError(res.error || 'Failed to add party.');
+    }
+  };
 
   // Calculations
   const subtotal = items.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0);
@@ -130,8 +165,8 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
 
   const handleSaveInvoice = (status: 'draft' | 'issued') => {
     if (!currentUser) return;
-    if (!currentEvent) {
-      setError('Please select an event to link this invoice to.');
+    if (!currentEvent && !currentClient) {
+      setError('Please select an event or add a party to link this invoice to.');
       return;
     }
 
@@ -143,17 +178,17 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
       id: invoiceToView?.id || `inv_${Date.now()}`,
       invoiceNumber: invNumber,
       invoiceDate,
-      clientId: currentEvent.clientId,
-      clientName: currentEvent.clientName,
-      clientPhone: currentEvent.clientPhone,
+      clientId: currentClient?.id || currentEvent?.clientId || '',
+      clientName: currentClient?.fullName || currentEvent?.clientName || 'Party',
+      clientPhone: currentClient?.primaryPhone || currentEvent?.clientPhone || '',
       clientEmail: currentClient?.email || '',
       clientAddress: currentClient?.address || '',
-      eventId: currentEvent.id,
-      eventName: currentEvent.name,
-      eventType: currentEvent.eventType,
-      banquetName: currentEvent.banquetName,
-      eventDate: currentEvent.date,
-      eventTime: `${currentEvent.startTime} - ${currentEvent.endTime}`,
+      eventId: currentEvent?.id || '',
+      eventName: currentEvent?.name || 'Direct Party Invoice',
+      eventType: currentEvent?.eventType || 'Direct Invoice',
+      banquetName: currentEvent?.banquetName || 'Pearl Experience',
+      eventDate: currentEvent?.date || invoiceDate,
+      eventTime: currentEvent ? `${currentEvent.startTime} - ${currentEvent.endTime}` : 'N/A',
       items,
       subtotal,
       discount,
@@ -538,17 +573,28 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
           ) : (
             /* EDIT FORM VIEW */
             <div className="space-y-6">
-              {/* Event Linker */}
+              {/* Event & Party Linker */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-semibold text-stone-700 dark:text-stone-300 mb-1">
-                    Link to Event *
-                  </label>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-xs font-semibold text-stone-700 dark:text-stone-300">
+                      Link to Event / Party *
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setShowAddParty(!showAddParty)}
+                      className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-400 hover:underline"
+                    >
+                      <Plus className="w-3 h-3" />
+                      <span>{showAddParty ? 'Cancel' : 'Add New Party'}</span>
+                    </button>
+                  </div>
                   <select
                     value={selectedEventId}
                     onChange={(e) => setSelectedEventId(e.target.value)}
                     className="w-full px-3 py-2 text-xs rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100 font-medium"
                   >
+                    <option value="">-- Direct Party Invoice (No Event) --</option>
                     {events.map((e) => (
                       <option key={e.id} value={e.id}>
                         {e.name} · {e.clientName} ({formatDate(e.date)})
@@ -556,6 +602,74 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                     ))}
                   </select>
                 </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-stone-700 dark:text-stone-300 mb-1">
+                    Party / Client
+                  </label>
+                  <select
+                    value={selectedPartyId || currentEvent?.clientId || ''}
+                    onChange={(e) => setSelectedPartyId(e.target.value)}
+                    className="w-full px-3 py-2 text-xs rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100 font-medium"
+                  >
+                    <option value="">-- Select Party --</option>
+                    {clients.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.fullName} ({c.primaryPhone})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              {showAddParty && (
+                <div className="p-4 rounded-xl bg-emerald-50/60 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 space-y-3">
+                  <div className="text-xs font-bold text-emerald-900 dark:text-emerald-300">
+                    Add New Party / Client
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                    <input
+                      type="text"
+                      placeholder="Party / Client Name *"
+                      value={newPartyName}
+                      onChange={(e) => setNewPartyName(e.target.value)}
+                      className="px-3 py-2 rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900"
+                    />
+                    <input
+                      type="tel"
+                      placeholder="Phone Number *"
+                      value={newPartyPhone}
+                      onChange={(e) => setNewPartyPhone(e.target.value)}
+                      className="px-3 py-2 rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900"
+                    />
+                    <input
+                      type="email"
+                      placeholder="Email (Optional)"
+                      value={newPartyEmail}
+                      onChange={(e) => setNewPartyEmail(e.target.value)}
+                      className="px-3 py-2 rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900"
+                    />
+                    <input
+                      type="text"
+                      placeholder="Address / GSTIN (Optional)"
+                      value={newPartyAddress}
+                      onChange={(e) => setNewPartyAddress(e.target.value)}
+                      className="px-3 py-2 rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900"
+                    />
+                  </div>
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      onClick={handleCreateParty}
+                      className="px-4 py-1.5 bg-emerald-800 hover:bg-emerald-900 text-white rounded-lg text-xs font-semibold"
+                    >
+                      Save & Select Party
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
 
                 <div>
                   <label className="block text-xs font-semibold text-stone-700 dark:text-stone-300 mb-1">
