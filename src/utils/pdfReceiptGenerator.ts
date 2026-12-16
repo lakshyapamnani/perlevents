@@ -704,6 +704,7 @@ export function downloadEventInvoicePDF({
     });
 
     const finalTotal = invoice?.finalTotal || event.finalAmount || 0;
+    const discountAmt = invoice?.discount ?? event.discount ?? 0;
     const eventPayments = payments.filter((p) => p.eventId === event.id && p.type !== 'refund');
     const totalPaid = eventPayments.length > 0
       ? eventPayments.reduce((s, p) => s + p.amount, 0)
@@ -716,9 +717,6 @@ export function downloadEventInvoicePDF({
     const summaryWidth = 72;
     const summaryX = pageWidth - margin - summaryWidth;
 
-    doc.setDrawColor(226, 232, 240);
-    doc.rect(summaryX, y, summaryWidth, 28);
-
     interface SumRow {
       lbl: string;
       val: string;
@@ -729,10 +727,14 @@ export function downloadEventInvoicePDF({
 
     const sumRows: SumRow[] = [
       { lbl: 'Total Event Amount', val: formatPdfCurrency(finalTotal), weight: 'normal', lblColor: [71, 85, 105], valColor: [15, 23, 42] },
+      ...(discountAmt > 0 ? [{ lbl: 'Discount', val: `- ${formatPdfCurrency(discountAmt)}`, weight: 'normal', lblColor: [5, 150, 105] as [number, number, number], valColor: [5, 150, 105] as [number, number, number] }] : []),
       { lbl: 'Down Payment', val: formatPdfCurrency(event.advanceRequested || 0), weight: 'normal', lblColor: [71, 85, 105], valColor: [37, 99, 235] },
       { lbl: 'Total Paid (All)', val: formatPdfCurrency(totalPaid), weight: 'normal', lblColor: [71, 85, 105], valColor: [5, 150, 105] },
       { lbl: 'Outstanding Balance', val: formatPdfCurrency(outstanding), weight: 'bold', lblColor: [15, 23, 42], valColor: [220, 38, 38] },
     ];
+
+    doc.setDrawColor(226, 232, 240);
+    doc.rect(summaryX, y, summaryWidth, sumRows.length * 6.5 + 3);
 
     let rowY = y + 5;
     sumRows.forEach(({ lbl, val, weight, lblColor, valColor }) => {
@@ -1248,6 +1250,11 @@ export function openPrintableInvoiceWindow({
           <td style="text-align: right; font-weight: 700; color: #0f172a;">${formatInrSymbol(it.total)}</td>
         </tr>
       `).join('')}
+      ${(invoice?.discount ?? event.discount ?? 0) > 0 ? `
+      <tr style="background: #f0fdf4; font-weight: 600;">
+        <td colspan="4" style="text-align: right; color: #059669; letter-spacing: 0.5px;">DISCOUNT APPLIED:</td>
+        <td style="text-align: right; font-size: 13px; font-weight: 700; color: #059669;">-${formatInrSymbol(invoice?.discount ?? event.discount ?? 0)}</td>
+      </tr>` : ''}
       <tr style="background: #f8fafc; font-weight: 700;">
         <td colspan="4" style="text-align: right; letter-spacing: 0.5px;">TOTAL EVENT BOOKING AMOUNT:</td>
         <td style="text-align: right; font-size: 14px; font-weight: 800; color: #0f172a;">${formatInrSymbol(finalTotal)}</td>
@@ -1279,6 +1286,11 @@ export function openPrintableInvoiceWindow({
         <span style="color: #64748b;">Total Event Amount</span>
         <span style="font-weight: 700;">${formatInrSymbol(finalTotal)}</span>
       </div>
+      ${(invoice?.discount ?? event.discount ?? 0) > 0 ? `
+      <div class="summary-row">
+        <span style="color: #059669;">Discount</span>
+        <span style="font-weight: 700; color: #059669;">-${formatInrSymbol(invoice?.discount ?? event.discount ?? 0)}</span>
+      </div>` : ''}
       <div class="summary-row">
         <span style="color: #64748b;">Down Payment</span>
         <span style="font-weight: 700; color: #2563eb;">${formatInrSymbol(event.advanceRequested || totalPaid)}</span>

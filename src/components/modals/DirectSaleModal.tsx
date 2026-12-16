@@ -130,6 +130,7 @@ export const DirectSaleModal: React.FC<DirectSaleModalProps> = ({
   const [paymentTerms, setPaymentTerms] = useState(
     'Advance on booking, balance payable prior to event.'
   );
+  const [invoiceRemarks, setInvoiceRemarks] = useState('');
   const [createInvoice, setCreateInvoice] = useState(true);
 
   // Vendor Assignments state
@@ -453,6 +454,7 @@ export const DirectSaleModal: React.FC<DirectSaleModalProps> = ({
         advanceRequested: numAdvanceReq,
         advanceReceived: numAdvanceRec,
         paymentTerms,
+        notes: invoiceRemarks.trim() || undefined,
       },
       vendorAssignments: formattedVendors,
       customChecklists: customChecklists.map((cb) => ({
@@ -1728,7 +1730,20 @@ export const DirectSaleModal: React.FC<DirectSaleModalProps> = ({
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2 pt-2">
+                <div className="mb-3 pt-2">
+                  <label className="block text-xs font-semibold text-stone-700 dark:text-stone-300 mb-1">
+                    Remarks (Shown on Invoice)
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={invoiceRemarks}
+                    onChange={(e) => setInvoiceRemarks(e.target.value)}
+                    placeholder="Add any special remarks, inclusions, or notes to print on the invoice..."
+                    className="w-full px-3 py-2 text-xs rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 text-stone-900 dark:text-stone-100"
+                  />
+                </div>
+
+                <div className="flex items-center gap-2">
                   <input
                     type="checkbox"
                     id="create-invoice-toggle"

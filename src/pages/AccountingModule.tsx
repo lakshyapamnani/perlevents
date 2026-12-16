@@ -10,6 +10,8 @@ import {
   X,
   Scale,
   Receipt,
+  Truck,
+  BadgeDollarSign,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useData } from '../context/DataContext';
@@ -21,12 +23,17 @@ import { PartnerFinancialsView } from './accounting/PartnerFinancialsView';
 import { SpreadsheetWorkspaceView } from './accounting/SpreadsheetWorkspaceView';
 import { PendingPaymentsView } from './accounting/PendingPaymentsView';
 import { InvoicesModule } from './InvoicesModule';
+import { VendorsModule } from './VendorsModule';
+import { SalesModule } from './SalesModule';
 import { InvoiceModal } from '../components/modals/InvoiceModal';
+import { DirectSaleModal } from '../components/modals/DirectSaleModal';
 import { EventFinanceModal } from '../components/modals/EventFinanceModal';
 
 export type AccountingTab =
   | 'sales_dashboard'
+  | 'direct_sales'
   | 'partners'
+  | 'vendors'
   | 'sheets'
   | 'pending_payments'
   | 'invoices';
@@ -46,6 +53,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
   const { events } = useData();
 
   const [activeTab, setActiveTab] = useState<AccountingTab>('sales_dashboard');
+  const [isDirectSaleOpen, setIsDirectSaleOpen] = useState(false);
   const [isInvoiceModalOpen, setIsInvoiceModalOpen] = useState(false);
   const [selectedInvoiceToView, setSelectedInvoiceToView] = useState<Invoice | null>(null);
   const [selectedFinanceEventId, setSelectedFinanceEventId] = useState<string | null>(null);
@@ -84,7 +92,9 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
     badge?: number;
   }> = [
       { id: 'sales_dashboard', label: 'Sales Dashboard', icon: TrendingUp },
+      { id: 'direct_sales', label: 'Direct Sale', icon: BadgeDollarSign },
       { id: 'partners', label: 'Partners', icon: Users },
+      { id: 'vendors', label: 'Vendors', icon: Truck },
       { id: 'sheets', label: 'Sheets', icon: FileSpreadsheet },
       {
         id: 'pending_payments',
@@ -336,7 +346,19 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
         {activeTab === 'sales_dashboard' && (
           <AccountingDashboardView onNavigateTab={(tab) => setActiveTab(tab)} />
         )}
+        {activeTab === 'direct_sales' && (
+          <SalesModule
+            onOpenDirectSale={() => setIsDirectSaleOpen(true)}
+            onOpenCreateInvoice={() => {
+              setSelectedInvoiceToView(null);
+              setIsInvoiceModalOpen(true);
+            }}
+            onSelectEvent={(eventId) => setSelectedFinanceEventId(eventId)}
+            onOpenRecordPayment={(eventId) => setSelectedFinanceEventId(eventId)}
+          />
+        )}
         {activeTab === 'partners' && <PartnerFinancialsView />}
+        {activeTab === 'vendors' && <VendorsModule />}
         {activeTab === 'sheets' && <SpreadsheetWorkspaceView />}
         {activeTab === 'pending_payments' && <PendingPaymentsView />}
         {activeTab === 'invoices' && (
@@ -353,6 +375,17 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
           />
         )}
       </main>
+
+      {isDirectSaleOpen && (
+        <DirectSaleModal
+          isOpen={isDirectSaleOpen}
+          onClose={() => setIsDirectSaleOpen(false)}
+          onSelectEvent={(eventId) => {
+            setIsDirectSaleOpen(false);
+            setSelectedFinanceEventId(eventId);
+          }}
+        />
+      )}
 
       {isInvoiceModalOpen && (
         <InvoiceModal

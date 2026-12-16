@@ -34,8 +34,15 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
   preselectedEventId,
   onOpenRecordPayment,
 }) => {
-  const { events, clients, banquets, settings, saveInvoice, saveClient, payments } = useData();
+  const { events, clients, banquets, settings, invoices, saveInvoice, saveClient, updateSettings, payments } = useData();
   const { currentUser } = useAuth();
+
+  const maxExistingSeq = invoices.reduce((max, item) => {
+    const m = item.invoiceNumber?.match(/(\d+)$/);
+    const num = m ? parseInt(m[1], 10) : 0;
+    return num > max ? num : max;
+  }, 100);
+  const nextSeq = Math.max(settings.nextInvoiceSequence || 101, maxExistingSeq + 1);
 
   const isViewingExisting = Boolean(invoiceToView);
 
@@ -170,9 +177,8 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
       return;
     }
 
-    const seq = settings.nextInvoiceSequence || 105;
     const invNumber =
-      invoiceToView?.invoiceNumber || `${settings.invoiceNumberPrefix || 'PE-INV-2026-'}${seq}`;
+      invoiceToView?.invoiceNumber || `${settings.invoiceNumberPrefix || 'PE-INV-2026-'}${nextSeq}`;
 
     const inv: Invoice = {
       id: invoiceToView?.id || `inv_${Date.now()}`,
@@ -216,6 +222,9 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
 
     const res = saveInvoice(inv);
     if (res.success) {
+      if (!invoiceToView) {
+        updateSettings({ ...settings, nextInvoiceSequence: nextSeq + 1 });
+      }
       onClose();
     } else {
       setError(res.error || 'Failed to save invoice.');
@@ -268,7 +277,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                     client: currentClient,
                     invoice: invoiceToView || {
                       id: `inv_${Date.now()}`,
-                      invoiceNumber: `${settings.invoiceNumberPrefix || 'PX-INV-2026-'}${settings.nextInvoiceSequence || 105}`,
+                      invoiceNumber: `${settings.invoiceNumberPrefix || 'PX-INV-2026-'}${nextSeq}`,
                       invoiceDate,
                       clientId: currentEvent.clientId,
                       clientName: currentEvent.clientName,
@@ -374,7 +383,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                     Tax Invoice
                   </span>
                   <div className="text-xl font-mono font-bold text-stone-900 mt-1">
-                    {invoiceToView?.invoiceNumber || `${settings.invoiceNumberPrefix}104`}
+                    {invoiceToView?.invoiceNumber || `${settings.invoiceNumberPrefix}${nextSeq}`}
                   </div>
                   <div className="text-xs text-stone-600 mt-1">
                     Date: {formatDate(invoiceDate)}
@@ -490,6 +499,12 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                   <div>
                     <div className="font-bold uppercase text-stone-800 mb-0.5">Payment Terms & Policy:</div>
                     <p className="leading-relaxed">{paymentTerms}</p>
+                    {notes && (
+                      <div className="mt-2">
+                        <div className="font-bold uppercase text-stone-800 mb-0.5">Remarks:</div>
+                        <p className="leading-relaxed">{notes}</p>
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -856,6 +871,19 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                   type="text"
                   value={paymentTerms}
                   onChange={(e) => setPaymentTerms(e.target.value)}
+                  className="w-full px-3 py-2 text-xs rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-stone-700 dark:text-stone-300 mb-1">
+                  Remarks (Shown on Invoice)
+                </label>
+                <textarea
+                  rows={2}
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  placeholder="Add any special remarks, inclusions, or notes for the invoice..."
                   className="w-full px-3 py-2 text-xs rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100"
                 />
               </div>
