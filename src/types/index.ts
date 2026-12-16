@@ -48,6 +48,7 @@ export interface OrganizationSettings {
   tentativeHoldHours: number;
   invoiceNumberPrefix: string;
   nextInvoiceSequence: number;
+  authorizedSignature?: string;
 }
 
 export interface Banquet {
