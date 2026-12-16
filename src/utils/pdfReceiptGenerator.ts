@@ -401,10 +401,22 @@ export function downloadPaymentReceiptPDF({
     // Authorized Signatory Line & Stamp
     doc.line(authSigX, y + 14, authSigX + sigLineLen, y + 14);
 
-    doc.setFont('helvetica', 'italic');
-    doc.setFontSize(9);
-    doc.setTextColor(15, 23, 42);
-    doc.text(settings.authorizedSignatoryName || 'Authorized Signatory', authSigX + sigLineLen / 2, y + 11, { align: 'center' });
+    const sigImg = settings.authorizedSignature || settings.signatureUrl;
+    if (sigImg) {
+      try {
+        doc.addImage(sigImg, 'PNG', authSigX + 4, y + 2, sigLineLen - 8, 11);
+      } catch {
+        doc.setFont('helvetica', 'italic');
+        doc.setFontSize(9);
+        doc.setTextColor(15, 23, 42);
+        doc.text(settings.authorizedSignatoryName || 'Authorized Signatory', authSigX + sigLineLen / 2, y + 11, { align: 'center' });
+      }
+    } else {
+      doc.setFont('helvetica', 'italic');
+      doc.setFontSize(9);
+      doc.setTextColor(15, 23, 42);
+      doc.text(settings.authorizedSignatoryName || 'Authorized Signatory', authSigX + sigLineLen / 2, y + 11, { align: 'center' });
+    }
 
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(7);
@@ -782,10 +794,22 @@ export function downloadEventInvoicePDF({
 
     doc.line(authSigX, y + 14, authSigX + sigLineLen, y + 14);
 
-    doc.setFont('helvetica', 'italic');
-    doc.setFontSize(9);
-    doc.setTextColor(15, 23, 42);
-    doc.text(settings.authorizedSignatoryName || 'Authorized Signatory', authSigX + sigLineLen / 2, y + 11, { align: 'center' });
+    const sigImg = settings.authorizedSignature || settings.signatureUrl;
+    if (sigImg) {
+      try {
+        doc.addImage(sigImg, 'PNG', authSigX + 4, y + 2, sigLineLen - 8, 11);
+      } catch {
+        doc.setFont('helvetica', 'italic');
+        doc.setFontSize(9);
+        doc.setTextColor(15, 23, 42);
+        doc.text(settings.authorizedSignatoryName || 'Authorized Signatory', authSigX + sigLineLen / 2, y + 11, { align: 'center' });
+      }
+    } else {
+      doc.setFont('helvetica', 'italic');
+      doc.setFontSize(9);
+      doc.setTextColor(15, 23, 42);
+      doc.text(settings.authorizedSignatoryName || 'Authorized Signatory', authSigX + sigLineLen / 2, y + 11, { align: 'center' });
+    }
 
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(7);
@@ -1313,7 +1337,9 @@ export function openPrintableInvoiceWindow({
     </div>
     <div class="sig-block">
       <div style="font-style: italic; font-weight: 700; font-size: 14px; margin-bottom: 4px;">
-        ${settings.authorizedSignatoryName || 'Authorized Signatory'}
+      ${(settings.authorizedSignature || settings.signatureUrl)
+        ? `<img src="${settings.authorizedSignature || settings.signatureUrl}" alt="Authorized Signature" style="max-height: 44px; max-width: 150px; object-fit: contain; display: block; margin: 0 auto 4px;" />`
+        : (settings.authorizedSignatoryName || 'Authorized Signatory')}
       </div>
       <div class="sig-line">Authorized Signatory</div>
     </div>

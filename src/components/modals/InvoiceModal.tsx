@@ -514,9 +514,9 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                     For {settings.name || 'Pearlexperiences'} Pvt. Ltd.
                   </span>
                   <div className="h-14 flex items-center justify-center my-1">
-                    {settings.signatureUrl ? (
+                    {(settings.authorizedSignature || settings.signatureUrl) ? (
                       <img
-                        src={settings.signatureUrl}
+                        src={settings.authorizedSignature || settings.signatureUrl}
                         alt="Authorized Signature"
                         className="max-h-12 max-w-[150px] object-contain"
                       />
