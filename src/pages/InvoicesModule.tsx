@@ -12,9 +12,10 @@ import {
   AlertCircle,
   FileText,
   Download,
+  MessageCircle,
 } from 'lucide-react';
 import { Invoice, InvoiceStatus } from '../types';
-import { formatCurrency, formatDate } from '../utils/formatters';
+import { formatCurrency, formatDate, generateWhatsAppUrl } from '../utils/formatters';
 import { downloadEventInvoicePDF } from '../utils/pdfReceiptGenerator';
 
 interface InvoicesModuleProps {
@@ -28,7 +29,7 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
   onViewInvoice,
   onOpenRecordPayment,
 }) => {
-  const { invoices, events, clients, payments, settings } = useData();
+  const { invoices, events, clients, payments, settings, vendors } = useData();
 
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
@@ -154,7 +155,30 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      {(() => {
+                        const linkedEvent = events.find((e) => e.id === inv.eventId);
+                        const assignedVendors = linkedEvent?.vendorAssignments || [];
+                        return assignedVendors.map((va) => {
+                          const vRec = vendors.find((v) => v.id === va.vendorId);
+                          const phone = va.vendorWhatsApp || va.vendorPhone || vRec?.whatsApp || vRec?.phone;
+                          if (!phone) return null;
+                          const msg = `Hello ${va.vendorName || 'Vendor'},\n\nEvent & Invoice Details:\n• Invoice #: ${inv.invoiceNumber}\n• Event: ${inv.eventName} (${inv.eventType})\n• Date: ${formatDate(inv.eventDate)}\n• Time: ${inv.eventTime}\n• Banquet: ${inv.banquetName}\n• Client: ${inv.clientName}\n• Service: ${va.category || 'Assigned Service'}${va.requirements ? `\n• Requirements: ${va.requirements}` : ''}\n\nPlease confirm availability and arrangements.`;
+                          return (
+                            <a
+                              key={va.id || va.vendorId || va.vendorName}
+                              href={generateWhatsAppUrl(phone, msg)}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              title={`WhatsApp ${va.vendorName}`}
+                              className="px-2.5 py-1.5 bg-green-600 hover:bg-green-700 text-white rounded-lg text-xs font-semibold flex items-center gap-1"
+                            >
+                              <MessageCircle className="w-3.5 h-3.5" />
+                              {assignedVendors.length === 1 ? 'WhatsApp Vendor' : `WA: ${va.vendorName}`}
+                            </a>
+                          );
+                        });
+                      })()}
                       {inv.remainingBalance > 0 && (
                         <button
                           onClick={() =>

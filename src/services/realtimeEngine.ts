@@ -1466,6 +1466,7 @@ class RealtimeDatabaseEngine {
         advanceRequested?: number;
         advanceReceived?: number;
         paymentTerms?: string;
+        notes?: string;
       };
       vendorAssignments?: Array<{
         vendorId?: string;
