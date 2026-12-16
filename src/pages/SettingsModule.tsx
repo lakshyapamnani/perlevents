@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { useData } from '../context/DataContext';
 import { useAuth } from '../context/AuthContext';
 import {
@@ -18,6 +18,117 @@ import {
   Upload,
 } from 'lucide-react';
 import { OrganizationSettings } from '../types';
+
+const SignaturePad: React.FC<{
+  value?: string;
+  onChange: (dataUrl: string) => void;
+}> = ({ value, onChange }) => {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const isDrawingRef = useRef(false);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    if (value) {
+      const img = new window.Image();
+      img.onload = () => {
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      };
+      img.src = value;
+    }
+  }, [value]);
+
+  const getCoords = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const canvas = canvasRef.current!;
+    const rect = canvas.getBoundingClientRect();
+    return {
+      x: ((e.clientX - rect.left) / rect.width) * canvas.width,
+      y: ((e.clientY - rect.top) / rect.height) * canvas.height,
+    };
+  };
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    canvas.setPointerCapture(e.pointerId);
+    isDrawingRef.current = true;
+    const { x, y } = getCoords(e);
+    ctx.strokeStyle = '#1c1917';
+    ctx.lineWidth = 2.2;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!isDrawingRef.current) return;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const { x, y } = getCoords(e);
+    ctx.lineTo(x, y);
+    ctx.stroke();
+  };
+
+  const handlePointerUp = () => {
+    if (!isDrawingRef.current) return;
+    isDrawingRef.current = false;
+    const canvas = canvasRef.current;
+    if (canvas) {
+      onChange(canvas.toDataURL('image/png'));
+    }
+  };
+
+  const handleClear = () => {
+    const canvas = canvasRef.current;
+    if (canvas) {
+      const ctx = canvas.getContext('2d');
+      ctx?.clearRect(0, 0, canvas.width, canvas.height);
+    }
+    onChange('');
+  };
+
+  return (
+    <div className="space-y-2">
+      <div className="relative rounded-xl border-2 border-dashed border-stone-300 dark:border-stone-700 bg-white overflow-hidden">
+        <canvas
+          ref={canvasRef}
+          width={520}
+          height={150}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerUp}
+          onPointerCancel={handlePointerUp}
+          className="w-full h-36 touch-none cursor-crosshair block"
+        />
+        {!value && (
+          <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-xs text-stone-400">
+            Draw authorized signature here
+          </div>
+        )}
+      </div>
+      <div className="flex items-center justify-between">
+        <span className="text-[11px] text-stone-500">
+          Use mouse, touch, or stylus to sign. Saved with organization settings.
+        </span>
+        <button
+          type="button"
+          onClick={handleClear}
+          className="px-2.5 py-1 text-xs font-semibold text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30 rounded-lg transition-colors"
+        >
+          Clear Signature
+        </button>
+      </div>
+    </div>
+  );
+};
 
 export const SettingsModule: React.FC = () => {
   const { settings, updateSettings, resetDatabase } = useData();
@@ -489,6 +600,19 @@ export const SettingsModule: React.FC = () => {
                 value={formData.invoiceFooter}
                 onChange={(e) => setFormData({ ...formData, invoiceFooter: e.target.value })}
                 className="w-full px-3 py-2 text-xs rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800"
+              />
+            </div>
+
+            <div className="sm:col-span-2 pt-2 border-t border-stone-200 dark:border-stone-800">
+              <label className="flex items-center gap-1.5 text-xs font-semibold text-stone-700 dark:text-stone-300 mb-2">
+                <PenTool className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
+                Authorized Signature (Writing Pad)
+              </label>
+              <SignaturePad
+                value={formData.authorizedSignature}
+                onChange={(dataUrl) =>
+                  setFormData({ ...formData, authorizedSignature: dataUrl })
+                }
               />
             </div>
           </div>
