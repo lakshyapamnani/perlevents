@@ -88,7 +88,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
   );
   const [paymentTerms, setPaymentTerms] = useState(
     invoiceToView?.paymentTerms ||
-      '50% advance on contract confirmation. Remaining balance payable 48 hours prior to event execution.'
+    '50% advance on contract confirmation. Remaining balance payable 48 hours prior to event execution.'
   );
   const [notes, setNotes] = useState(
     invoiceToView?.notes || 'Thank you for choosing PerlEvents for your milestone celebration.'
@@ -210,8 +210,8 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
         remainingBalance <= 0
           ? 'paid'
           : actualAdvanceReceived > 0
-          ? 'partially_paid'
-          : status,
+            ? 'partially_paid'
+            : status,
       includePhotosInPdf: includePhotos,
       attachments,
       createdBy: invoiceToView?.createdBy || currentUser.uid,
