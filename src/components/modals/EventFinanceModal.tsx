@@ -49,11 +49,42 @@ export const EventFinanceModal: React.FC<EventFinanceModalProps> = ({
   const { events, payments, banquets, clients, recordPayment, deletePayment, invoices, settings } = useData();
   const { currentUser } = useAuth();
 
-  const event = events.find((e) => e.id === eventId);
+  const linkedInvoice = invoices.find((i) => i.eventId === eventId || i.id === eventId);
+  const matchedEvent = events.find((e) => e.id === eventId);
+  const event = matchedEvent || (linkedInvoice ? {
+    id: linkedInvoice.eventId || linkedInvoice.id,
+    name: linkedInvoice.eventName || 'Invoice Payment',
+    eventType: linkedInvoice.eventType || 'Event',
+    clientId: linkedInvoice.clientId,
+    clientName: linkedInvoice.clientName,
+    clientPhone: linkedInvoice.clientPhone,
+    clientWhatsApp: linkedInvoice.clientPhone,
+    banquetId: '',
+    banquetName: linkedInvoice.banquetName || 'Pearl Experience',
+    date: linkedInvoice.eventDate || linkedInvoice.invoiceDate,
+    startTime: linkedInvoice.eventTime?.split('-')[0]?.trim() || '18:00',
+    endTime: linkedInvoice.eventTime?.split('-')[1]?.trim() || '23:30',
+    guestCount: 0,
+    requirements: linkedInvoice.notes || '',
+    status: 'confirmed' as const,
+    salespersonId: '',
+    salespersonName: '',
+    quotedAmount: linkedInvoice.finalTotal,
+    discount: linkedInvoice.discount || 0,
+    finalAmount: linkedInvoice.finalTotal,
+    advanceRequested: linkedInvoice.advanceRequested || 0,
+    advanceReceived: linkedInvoice.actualAdvanceReceived || 0,
+    remainingBalance: linkedInvoice.remainingBalance,
+    paymentTerms: linkedInvoice.paymentTerms || '',
+    referencePhotos: [],
+    vendorAssignments: [],
+    createdAt: linkedInvoice.createdAt,
+    updatedAt: linkedInvoice.updatedAt,
+    createdBy: linkedInvoice.createdBy,
+  } : undefined);
   const client = clients.find((c) => c.id === event?.clientId);
   const banquet = banquets.find((b) => b.id === event?.banquetId);
-  const eventPayments = payments.filter((p) => p.eventId === eventId);
-  const linkedInvoice = invoices.find((i) => i.eventId === eventId);
+  const eventPayments = payments.filter((p) => p.eventId === (event?.id || eventId));
 
   // Payment form state
   const [amountToAdd, setAmountToAdd] = useState<string>('');

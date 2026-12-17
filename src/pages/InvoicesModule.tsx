@@ -182,7 +182,7 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
                       {inv.remainingBalance > 0 && (
                         <button
                           onClick={() =>
-                            onOpenRecordPayment(inv.eventId, inv.clientId, inv.remainingBalance)
+                            onOpenRecordPayment(inv.eventId || inv.id, inv.clientId, inv.remainingBalance)
                           }
                           className="px-2.5 py-1.5 bg-stone-100 hover:bg-stone-200 dark:bg-stone-800 text-stone-800 dark:text-stone-200 rounded-lg text-xs font-semibold"
                         >

@@ -740,7 +740,7 @@ export function downloadEventInvoicePDF({
     const sumRows: SumRow[] = [
       { lbl: 'Total Event Amount', val: formatPdfCurrency(finalTotal), weight: 'normal', lblColor: [71, 85, 105], valColor: [15, 23, 42] },
       ...(discountAmt > 0 ? [{ lbl: 'Discount', val: `- ${formatPdfCurrency(discountAmt)}`, weight: 'normal', lblColor: [5, 150, 105] as [number, number, number], valColor: [5, 150, 105] as [number, number, number] }] : []),
-      { lbl: 'Advance Paid', val: formatPdfCurrency(event.advanceRequested || 0), weight: 'normal', lblColor: [71, 85, 105], valColor: [37, 99, 235] },
+      { lbl: 'Advance Paid', val: formatPdfCurrency(totalPaid), weight: 'normal', lblColor: [71, 85, 105], valColor: [37, 99, 235] },
       { lbl: 'Total Paid (All)', val: formatPdfCurrency(totalPaid), weight: 'normal', lblColor: [71, 85, 105], valColor: [5, 150, 105] },
       { lbl: 'Outstanding Balance', val: formatPdfCurrency(outstanding), weight: 'bold', lblColor: [15, 23, 42], valColor: [220, 38, 38] },
     ];
@@ -1317,7 +1317,7 @@ export function openPrintableInvoiceWindow({
       </div>` : ''}
       <div class="summary-row">
         <span style="color: #64748b;">Advance Paid</span>
-        <span style="font-weight: 700; color: #2563eb;">${formatInrSymbol(event.advanceRequested || totalPaid)}</span>
+        <span style="font-weight: 700; color: #2563eb;">${formatInrSymbol(totalPaid)}</span>
       </div>
       <div class="summary-row">
         <span style="color: #64748b;">Total Paid (All)</span>

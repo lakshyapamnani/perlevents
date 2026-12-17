@@ -164,7 +164,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
     setItems(items.filter((item) => item.id !== id));
   };
 
-  const handleItemChange = (id: string, field: 'description' | 'quantity' | 'unitPrice', val: any) => {
+  const handleItemChange = (id: string, field: 'description' | 'details' | 'quantity' | 'unitPrice', val: any) => {
     setItems(
       items.map((item) => {
         if (item.id === id) {
@@ -285,7 +285,10 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                       banquetName: banquets.find((b) => b.id === (selectedBanquetId || currentEvent.banquetId))?.name || invoiceToView?.banquetName || currentEvent.banquetName,
                     },
                     client: currentClient,
-                    invoice: invoiceToView || {
+                    invoice: invoiceToView ? {
+                      ...invoiceToView,
+                      banquetName: banquets.find((b) => b.id === (selectedBanquetId || currentEvent.banquetId))?.name || invoiceToView.banquetName,
+                    } : {
                       id: `inv_${Date.now()}`,
                       invoiceNumber: `${settings.invoiceNumberPrefix || 'PX-INV-2026-'}${nextSeq}`,
                       invoiceDate,
@@ -749,7 +752,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                       key={it.id}
                       className="grid grid-cols-12 gap-2 items-center p-2 rounded-lg border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-800/40 text-xs"
                     >
-                      <div className="col-span-12 sm:col-span-6">
+                      <div className="col-span-12 sm:col-span-6 space-y-1">
                         <label className="block text-[10px] text-stone-600 sm:hidden">Description</label>
                         <input
                           type="text"
@@ -758,6 +761,13 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                           onChange={(e) => handleItemChange(it.id, 'description', e.target.value)}
                           placeholder="e.g. Hall Hire, DJ Sound Rigging, Dinner Buffet..."
                           className="w-full px-2.5 py-1.5 rounded border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800"
+                        />
+                        <input
+                          type="text"
+                          value={it.details || ''}
+                          onChange={(e) => handleItemChange(it.id, 'details', e.target.value)}
+                          placeholder="Item description / details (optional)..."
+                          className="w-full px-2.5 py-1 rounded border border-stone-200 dark:border-stone-700/70 bg-white/80 dark:bg-stone-800/70 text-[11px] text-stone-600 dark:text-stone-300"
                         />
                       </div>
                       <div className="col-span-4 sm:col-span-2">

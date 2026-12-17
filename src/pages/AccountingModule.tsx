@@ -58,6 +58,12 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
   const [selectedInvoiceToView, setSelectedInvoiceToView] = useState<Invoice | null>(null);
   const [selectedFinanceEventId, setSelectedFinanceEventId] = useState<string | null>(null);
 
+  const handleOpenRecordPayment = (eventId: string) => {
+    if (eventId) {
+      setSelectedFinanceEventId(eventId);
+    }
+  };
+
   // Desktop collapse state matching AdminSidebar
   const [isCollapsed, setIsCollapsed] = useState<boolean>(() => {
     if (typeof window !== 'undefined') {
@@ -244,8 +250,8 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
               >
                 <span
                   className={`flex-shrink-0 transition-transform ${isActive
-                      ? 'text-white'
-                      : 'text-stone-600 dark:text-stone-400 group-hover:scale-110'
+                    ? 'text-white'
+                    : 'text-stone-600 dark:text-stone-400 group-hover:scale-110'
                     }`}
                 >
                   <Icon className="w-4 h-4" />
@@ -256,8 +262,8 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                 {!isCollapsed && item.badge !== undefined && (
                   <span
                     className={`ml-auto px-1.5 py-0.5 rounded-full text-[10px] font-bold ${isActive
-                        ? 'bg-white text-emerald-900'
-                        : 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
+                      ? 'bg-white text-emerald-900'
+                      : 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
                       }`}
                   >
                     {item.badge}
@@ -354,7 +360,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
               setIsInvoiceModalOpen(true);
             }}
             onSelectEvent={(eventId) => setSelectedFinanceEventId(eventId)}
-            onOpenRecordPayment={(eventId) => setSelectedFinanceEventId(eventId)}
+            onOpenRecordPayment={handleOpenRecordPayment}
           />
         )}
         {activeTab === 'partners' && <PartnerFinancialsView />}
@@ -371,7 +377,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
               setSelectedInvoiceToView(inv);
               setIsInvoiceModalOpen(true);
             }}
-            onOpenRecordPayment={(eventId) => setSelectedFinanceEventId(eventId)}
+            onOpenRecordPayment={handleOpenRecordPayment}
           />
         )}
       </main>
@@ -395,7 +401,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
             setSelectedInvoiceToView(null);
           }}
           invoiceToView={selectedInvoiceToView}
-          onOpenRecordPayment={(eventId) => setSelectedFinanceEventId(eventId)}
+          onOpenRecordPayment={handleOpenRecordPayment}
         />
       )}
 

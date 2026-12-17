@@ -29,7 +29,7 @@ import { LeadModal } from './components/modals/LeadModal';
 import { LeadFollowUpModal } from './components/modals/LeadFollowUpModal';
 import { EventDetailPage } from './pages/EventDetailPage';
 import { InvoiceModal } from './components/modals/InvoiceModal';
-import { RecordPaymentModal } from './components/modals/RecordPaymentModal';
+import { EventFinanceModal } from './components/modals/EventFinanceModal';
 import { AccountingModule } from './pages/AccountingModule';
 import { AccountantsModule } from './pages/AccountantsModule';
 import { ActivityLogsModule } from './pages/ActivityLogsModule';
@@ -485,12 +485,10 @@ const MainLayout: React.FC = () => {
       )}
 
       {paymentModalData.isOpen && (
-        <RecordPaymentModal
+        <EventFinanceModal
           isOpen={paymentModalData.isOpen}
           onClose={() => setPaymentModalData({ isOpen: false })}
-          preselectedEventId={paymentModalData.eventId}
-          preselectedClientId={paymentModalData.clientId}
-          preselectedBalance={paymentModalData.balance}
+          eventId={paymentModalData.eventId || paymentModalData.clientId || ''}
         />
       )}
     </div>

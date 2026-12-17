@@ -296,6 +296,7 @@ export interface Sale {
 export interface InvoiceItem {
   id: string;
   description: string;
+  details?: string;
   quantity: number;
   unitPrice: number;
   total: number;
