@@ -53,6 +53,13 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
   const [selectedPartyId, setSelectedPartyId] = useState<string>(
     invoiceToView?.clientId || ''
   );
+  const [selectedBanquetId, setSelectedBanquetId] = useState<string>(() => {
+    if (invoiceToView?.banquetName) {
+      const match = banquets.find((b) => b.name === invoiceToView.banquetName);
+      if (match) return match.id;
+    }
+    return '';
+  });
   const [showAddParty, setShowAddParty] = useState(false);
   const [newPartyName, setNewPartyName] = useState('');
   const [newPartyPhone, setNewPartyPhone] = useState('');
@@ -192,7 +199,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
       eventId: currentEvent?.id || '',
       eventName: currentEvent?.name || 'Direct Party Invoice',
       eventType: currentEvent?.eventType || 'Direct Invoice',
-      banquetName: currentEvent?.banquetName || 'Pearl Experience',
+      banquetName: banquets.find((b) => b.id === (selectedBanquetId || currentEvent?.banquetId))?.name || invoiceToView?.banquetName || currentEvent?.banquetName || 'Pearl Experience',
       eventDate: currentEvent?.date || invoiceDate,
       eventTime: currentEvent ? `${currentEvent.startTime} - ${currentEvent.endTime}` : 'N/A',
       items,
@@ -273,7 +280,10 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
               onClick={() => {
                 if (currentEvent) {
                   downloadEventInvoicePDF({
-                    event: currentEvent,
+                    event: {
+                      ...currentEvent,
+                      banquetName: banquets.find((b) => b.id === (selectedBanquetId || currentEvent.banquetId))?.name || invoiceToView?.banquetName || currentEvent.banquetName,
+                    },
                     client: currentClient,
                     invoice: invoiceToView || {
                       id: `inv_${Date.now()}`,
@@ -287,7 +297,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                       eventId: currentEvent.id,
                       eventName: currentEvent.name,
                       eventType: currentEvent.eventType,
-                      banquetName: currentEvent.banquetName,
+                      banquetName: banquets.find((b) => b.id === selectedBanquetId)?.name || 'Pearl Experience',
                       eventDate: currentEvent.date,
                       eventTime: `${currentEvent.startTime} - ${currentEvent.endTime}`,
                       items,
@@ -422,7 +432,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                     {currentEvent?.name || 'Milestone Celebration'}
                   </div>
                   <div className="text-stone-600 mt-1">
-                    Venue: {currentEvent?.banquetName || 'Grand Crystal Ballroom'}
+                    Venue: {banquets.find((b) => b.id === (selectedBanquetId || currentEvent?.banquetId))?.name || invoiceToView?.banquetName || currentEvent?.banquetName || 'Pearl Experience'}
                   </div>
                   <div className="text-stone-600">
                     Date & Time: {formatDate(currentEvent?.date || '')} ({currentEvent?.startTime} - {currentEvent?.endTime})
@@ -631,6 +641,24 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                     {clients.map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.fullName} ({c.primaryPhone})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-stone-700 dark:text-stone-300 mb-1">
+                    Select Banquet / Venue
+                  </label>
+                  <select
+                    value={selectedBanquetId || currentEvent?.banquetId || ''}
+                    onChange={(e) => setSelectedBanquetId(e.target.value)}
+                    className="w-full px-3 py-2 text-xs rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100 font-medium"
+                  >
+                    <option value="">-- Select Banquet --</option>
+                    {banquets.map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.name}
                       </option>
                     ))}
                   </select>

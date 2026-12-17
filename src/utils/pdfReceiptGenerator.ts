@@ -348,7 +348,7 @@ export function downloadPaymentReceiptPDF({
 
     const sumRows: SumRow[] = [
       { lbl: 'Total Event Amount', val: formatPdfCurrency(pkgTotal), weight: 'normal', lblColor: [71, 85, 105], valColor: [15, 23, 42] },
-      { lbl: 'Down Payment', val: formatPdfCurrency(downPmt), weight: 'normal', lblColor: [71, 85, 105], valColor: [37, 99, 235] },
+      { lbl: 'Advance Paid', val: formatPdfCurrency(downPmt), weight: 'normal', lblColor: [71, 85, 105], valColor: [37, 99, 235] },
       { lbl: 'Total Paid (All)', val: formatPdfCurrency(paidAll), weight: 'normal', lblColor: [71, 85, 105], valColor: [5, 150, 105] },
       { lbl: 'Outstanding Balance', val: formatPdfCurrency(outstanding), weight: 'bold', lblColor: [15, 23, 42], valColor: [220, 38, 38] },
     ];
@@ -625,7 +625,7 @@ export function downloadEventInvoicePDF({
     const leftRows = [
       ['Name:', clientName],
       ['Phone:', clientPhone],
-      ['Venue / Hall:', event.banquetName || 'Pearl Banquet'],
+      ['Venue / Hall:', invoice?.banquetName || event.banquetName || 'Pearl Banquet'],
       ['Event Name:', event.name],
     ];
     leftRows.forEach(([l, v]) => {
@@ -687,7 +687,7 @@ export function downloadEventInvoicePDF({
       : [
         {
           id: 'it_1',
-          description: `Banquet Venue Hire & Services (${event.banquetName || 'Venue'})`,
+          description: `Banquet Venue Hire & Services (${invoice?.banquetName || event.banquetName || 'Venue'})`,
           quantity: 1,
           unitPrice: event.finalAmount ? Math.round(event.finalAmount * 0.6) : 100000,
           total: event.finalAmount ? Math.round(event.finalAmount * 0.6) : 100000,
@@ -740,7 +740,7 @@ export function downloadEventInvoicePDF({
     const sumRows: SumRow[] = [
       { lbl: 'Total Event Amount', val: formatPdfCurrency(finalTotal), weight: 'normal', lblColor: [71, 85, 105], valColor: [15, 23, 42] },
       ...(discountAmt > 0 ? [{ lbl: 'Discount', val: `- ${formatPdfCurrency(discountAmt)}`, weight: 'normal', lblColor: [5, 150, 105] as [number, number, number], valColor: [5, 150, 105] as [number, number, number] }] : []),
-      { lbl: 'Down Payment', val: formatPdfCurrency(event.advanceRequested || 0), weight: 'normal', lblColor: [71, 85, 105], valColor: [37, 99, 235] },
+      { lbl: 'Advance Paid', val: formatPdfCurrency(event.advanceRequested || 0), weight: 'normal', lblColor: [71, 85, 105], valColor: [37, 99, 235] },
       { lbl: 'Total Paid (All)', val: formatPdfCurrency(totalPaid), weight: 'normal', lblColor: [71, 85, 105], valColor: [5, 150, 105] },
       { lbl: 'Outstanding Balance', val: formatPdfCurrency(outstanding), weight: 'bold', lblColor: [15, 23, 42], valColor: [220, 38, 38] },
     ];
@@ -1206,7 +1206,7 @@ export function openPrintableInvoiceWindow({
       </div>
       <div class="meta-row">
         <span class="meta-label">Booked Banquet:</span>
-        <span class="meta-val" style="color: #059669;">${event.banquetName || 'Pearl Banquet'}</span>
+        <span class="meta-val" style="color: #059669;">${invoice?.banquetName || event.banquetName || 'Pearl Banquet'}</span>
       </div>
       <div class="meta-row">
         <span class="meta-label">Event Occasion:</span>
@@ -1316,7 +1316,7 @@ export function openPrintableInvoiceWindow({
         <span style="font-weight: 700; color: #059669;">-${formatInrSymbol(invoice?.discount ?? event.discount ?? 0)}</span>
       </div>` : ''}
       <div class="summary-row">
-        <span style="color: #64748b;">Down Payment</span>
+        <span style="color: #64748b;">Advance Paid</span>
         <span style="font-weight: 700; color: #2563eb;">${formatInrSymbol(event.advanceRequested || totalPaid)}</span>
       </div>
       <div class="summary-row">
