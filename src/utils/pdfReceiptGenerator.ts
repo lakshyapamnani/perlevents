@@ -718,9 +718,11 @@ export function downloadEventInvoicePDF({
     const finalTotal = invoice?.finalTotal || event.finalAmount || 0;
     const discountAmt = invoice?.discount ?? event.discount ?? 0;
     const eventPayments = payments.filter((p) => p.eventId === event.id && p.type !== 'refund');
-    const totalPaid = eventPayments.length > 0
-      ? eventPayments.reduce((s, p) => s + p.amount, 0)
-      : (invoice?.actualAdvanceReceived || event.advanceReceived || 0);
+    const totalPaid = invoice
+      ? (invoice.actualAdvanceReceived || 0)
+      : (eventPayments.length > 0
+          ? eventPayments.reduce((s, p) => s + p.amount, 0)
+          : (event.advanceReceived || 0));
     const outstanding = Math.max(0, finalTotal - totalPaid);
 
     y += 4;
