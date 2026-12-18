@@ -74,6 +74,28 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
         </button>
       </div>
 
+      {/* Summary KPIs */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className="p-3.5 rounded-xl bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800">
+          <div className="text-[11px] font-semibold text-stone-500 uppercase">Total Invoiced</div>
+          <div className="text-lg font-extrabold text-stone-900 dark:text-stone-100 tabular-nums mt-0.5">
+            {formatCurrency(invoices.reduce((s, i) => s + (Number(i.finalTotal) || 0), 0))}
+          </div>
+        </div>
+        <div className="p-3.5 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60">
+          <div className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 uppercase">Total Paid</div>
+          <div className="text-lg font-extrabold text-emerald-700 dark:text-emerald-400 tabular-nums mt-0.5">
+            {formatCurrency(invoices.reduce((s, i) => s + (Number(i.actualAdvanceReceived) || 0), 0))}
+          </div>
+        </div>
+        <div className="p-3.5 rounded-xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60">
+          <div className="text-[11px] font-semibold text-amber-700 dark:text-amber-400 uppercase">Total Pending</div>
+          <div className="text-lg font-extrabold text-amber-700 dark:text-amber-400 tabular-nums mt-0.5">
+            {formatCurrency(invoices.reduce((s, i) => s + Math.max(0, Number(i.remainingBalance) || 0), 0))}
+          </div>
+        </div>
+      </div>
+
       {/* Filter / Search Bar */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-4 rounded-xl bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800">
         <div className="relative">
@@ -149,6 +171,9 @@ export const InvoicesModule: React.FC<InvoicesModuleProps> = ({
                     <div className="text-left sm:text-right">
                       <div className="text-sm font-bold text-stone-900 dark:text-stone-100 tabular-nums">
                         {formatCurrency(inv.finalTotal)}
+                      </div>
+                      <div className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 tabular-nums">
+                        Paid: {formatCurrency(inv.actualAdvanceReceived || 0)}
                       </div>
                       <div className="text-[11px] font-semibold text-amber-700 dark:text-amber-400 tabular-nums">
                         Balance Due: {formatCurrency(inv.remainingBalance)}

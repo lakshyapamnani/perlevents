@@ -16,8 +16,10 @@ import {
   Truck,
   ClipboardList,
   Sparkles,
+  Download,
 } from 'lucide-react';
 import { formatCurrency, formatDate, formatDateTime } from '../utils/formatters';
+import { downloadEventInvoicePDF } from '../utils/pdfReceiptGenerator';
 import { AdminTab } from '../components/common/AdminSidebar';
 
 interface AdminDashboardProps {
@@ -33,7 +35,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   onOpenAddLead,
   onSelectEvent,
 }) => {
-  const { metrics, events, leads, invoices, payments, activityLogs, banquets } = useData();
+  const { metrics, events, leads, invoices, payments, activityLogs, banquets, settings } = useData();
   const { currentUser } = useAuth();
 
   const today = new Date().toISOString().split('T')[0];
@@ -60,10 +62,25 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     })
     .slice(0, 4);
 
-  const recentInvoices = [...invoices]
+  const [invoiceFilter, setInvoiceFilter] = React.useState<'all' | 'pending' | 'paid'>('all');
+
+  const sortedInvoices = [...invoices]
     .filter(Boolean)
-    .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''))
-    .slice(0, 5);
+    .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+
+  const totalInvoiced = sortedInvoices.reduce((s, i) => s + (Number(i.finalTotal) || 0), 0);
+  const totalInvoicePaid = sortedInvoices.reduce((s, i) => s + (Number(i.actualAdvanceReceived) || 0), 0);
+  const totalInvoiceOutstanding = sortedInvoices.reduce((s, i) => s + Math.max(0, Number(i.remainingBalance) || 0), 0);
+  const paidInvoicesCount = sortedInvoices.filter((i) => i.status === 'paid' || (Number(i.remainingBalance) || 0) <= 0).length;
+  const pendingInvoicesCount = sortedInvoices.filter((i) => i.status !== 'paid' && (Number(i.remainingBalance) || 0) > 0).length;
+
+  const filteredDashboardInvoices = sortedInvoices
+    .filter((i) => {
+      if (invoiceFilter === 'paid') return i.status === 'paid' || (Number(i.remainingBalance) || 0) <= 0;
+      if (invoiceFilter === 'pending') return i.status !== 'paid' && (Number(i.remainingBalance) || 0) > 0;
+      return true;
+    })
+    .slice(0, 15);
 
   return (
     <div className="space-y-6 pb-12">
@@ -414,47 +431,146 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             )}
           </div>
 
-          {/* Recent Invoices summary */}
+          {/* Invoices & Outstandings summary */}
           <div className="p-5 rounded-2xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 shadow-sm">
             <div className="flex items-center justify-between pb-3 border-b border-stone-100 dark:border-stone-800 mb-3">
               <h3 className="text-sm font-bold text-stone-900 dark:text-stone-100 flex items-center gap-2">
                 <Receipt className="w-4 h-4 text-emerald-800 dark:text-emerald-400" />
-                <span>Recent Invoices</span>
+                <span>Invoices & Outstandings</span>
               </h3>
               <button
                 onClick={() => setActiveTab('invoices')}
                 className="text-xs font-semibold text-emerald-800 dark:text-emerald-400 hover:underline"
               >
-                Invoices
+                View All
               </button>
             </div>
 
-            <div className="divide-y divide-stone-100 dark:divide-stone-800 text-xs">
-              {recentInvoices.map((inv) => (
-                <div key={inv.id} className="py-2.5 flex items-center justify-between">
-                  <div>
-                    <div className="font-bold text-stone-900 dark:text-stone-100">
+            {/* Summary KPIs */}
+            <div className="grid grid-cols-3 gap-2 mb-3 text-center">
+              <div className="p-2 rounded-xl bg-stone-50 dark:bg-stone-800/60 border border-stone-200/60 dark:border-stone-700/60">
+                <div className="text-[10px] font-semibold text-stone-500 uppercase">Invoiced</div>
+                <div className="text-xs font-extrabold text-stone-900 dark:text-stone-100 tabular-nums mt-0.5">
+                  {formatCurrency(totalInvoiced)}
+                </div>
+              </div>
+              <div className="p-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200/60 dark:border-emerald-800/60">
+                <div className="text-[10px] font-semibold text-emerald-700 dark:text-emerald-400 uppercase">Paid</div>
+                <div className="text-xs font-extrabold text-emerald-700 dark:text-emerald-400 tabular-nums mt-0.5">
+                  {formatCurrency(totalInvoicePaid)}
+                </div>
+              </div>
+              <div className="p-2 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200/60 dark:border-amber-800/60">
+                <div className="text-[10px] font-semibold text-amber-700 dark:text-amber-400 uppercase">Pending</div>
+                <div className="text-xs font-extrabold text-amber-700 dark:text-amber-400 tabular-nums mt-0.5">
+                  {formatCurrency(totalInvoiceOutstanding)}
+                </div>
+              </div>
+            </div>
+
+            {/* Filter Pills */}
+            <div className="flex items-center gap-1.5 mb-3">
+              {([
+                { id: 'all', label: `All (${sortedInvoices.length})` },
+                { id: 'pending', label: `Pending (${pendingInvoicesCount})` },
+                { id: 'paid', label: `Paid (${paidInvoicesCount})` },
+              ] as const).map((tab) => (
+                <button
+                  key={tab.id}
+                  onClick={() => setInvoiceFilter(tab.id)}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors ${
+                    invoiceFilter === tab.id
+                      ? 'bg-emerald-800 text-white'
+                      : 'bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:bg-stone-200 dark:hover:bg-stone-700'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="divide-y divide-stone-100 dark:divide-stone-800 text-xs max-h-72 overflow-y-auto pr-1">
+              {filteredDashboardInvoices.map((inv) => (
+                <div key={inv.id} className="py-2.5 flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="font-bold text-stone-900 dark:text-stone-100 truncate">
                       {inv.invoiceNumber}
                     </div>
-                    <div className="text-[11px] text-stone-500 dark:text-stone-400">
+                    <div className="text-[11px] text-stone-500 dark:text-stone-400 truncate">
                       {inv.clientName}
                     </div>
                   </div>
-                  <div className="text-right">
+                  <div className="text-right shrink-0">
                     <div className="font-bold tabular-nums text-stone-900 dark:text-stone-100">
                       {formatCurrency(inv.finalTotal)}
                     </div>
-                    <span
-                      className={`text-[9px] font-bold uppercase px-1.5 py-0.5 rounded ${
-                        inv.status === 'paid'
-                          ? 'bg-emerald-100 text-emerald-800'
-                          : inv.status === 'partially_paid'
-                          ? 'bg-amber-100 text-amber-800'
-                          : 'bg-stone-100 text-stone-700'
-                      }`}
-                    >
-                      {inv.status.replace('_', ' ')}
-                    </span>
+                    <div className="flex items-center justify-end gap-1.5 mt-0.5">
+                      <span className="text-[10px] font-semibold text-emerald-700 dark:text-emerald-400 tabular-nums">
+                        Paid: {formatCurrency(inv.actualAdvanceReceived || 0)}
+                      </span>
+                      {(Number(inv.remainingBalance) || 0) > 0 && (
+                        <span className="text-[10px] font-semibold text-amber-700 dark:text-amber-400 tabular-nums">
+                          Due: {formatCurrency(inv.remainingBalance)}
+                        </span>
+                      )}
+                      <span
+                        className={`text-[9px] font-bold uppercase px-1.5 py-0.5 rounded ${
+                          inv.status === 'paid' || (Number(inv.remainingBalance) || 0) <= 0
+                            ? 'bg-emerald-100 text-emerald-800'
+                            : inv.status === 'partially_paid'
+                            ? 'bg-amber-100 text-amber-800'
+                            : 'bg-stone-100 text-stone-700'
+                        }`}
+                      >
+                        {inv.status === 'paid' || (Number(inv.remainingBalance) || 0) <= 0 ? 'paid' : inv.status.replace('_', ' ')}
+                      </span>
+                      <button
+                        type="button"
+                        title="Download Invoice PDF"
+                        onClick={() => {
+                          const ev = events.find((e) => e.id === inv.eventId) || {
+                            id: inv.eventId || inv.id,
+                            name: inv.eventName,
+                            eventType: inv.eventType,
+                            clientId: inv.clientId,
+                            clientName: inv.clientName,
+                            clientPhone: inv.clientPhone,
+                            clientWhatsApp: inv.clientPhone,
+                            banquetId: '',
+                            banquetName: inv.banquetName,
+                            date: inv.eventDate,
+                            startTime: inv.eventTime?.split('-')[0]?.trim() || '18:00',
+                            endTime: inv.eventTime?.split('-')[1]?.trim() || '23:30',
+                            guestCount: 0,
+                            requirements: inv.notes || '',
+                            status: 'confirmed' as const,
+                            salespersonId: '',
+                            salespersonName: '',
+                            quotedAmount: inv.finalTotal,
+                            discount: inv.discount,
+                            finalAmount: inv.finalTotal,
+                            advanceRequested: inv.advanceRequested,
+                            advanceReceived: inv.actualAdvanceReceived,
+                            remainingBalance: inv.remainingBalance,
+                            paymentTerms: inv.paymentTerms,
+                            referencePhotos: [],
+                            vendorAssignments: [],
+                            createdAt: inv.createdAt,
+                            updatedAt: inv.updatedAt,
+                            createdBy: inv.createdBy,
+                          };
+                          downloadEventInvoicePDF({
+                            event: ev,
+                            invoice: inv,
+                            payments,
+                            settings,
+                          });
+                        }}
+                        className="p-1 rounded hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-500 hover:text-emerald-700"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </div>
                 </div>
               ))}
