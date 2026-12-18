@@ -702,17 +702,26 @@ export function downloadEventInvoicePDF({
       ];
 
     items.forEach((it, idx) => {
-      doc.rect(margin, y, contentWidth, 7);
+      const detailLines: string[] = it.details ? doc.splitTextToSize(it.details, 95) : [];
+      const rowHeight = 7 + (detailLines.length > 0 ? detailLines.length * 3.8 + 1.5 : 0);
+      doc.rect(margin, y, contentWidth, rowHeight);
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(7.5);
       doc.setTextColor(15, 23, 42);
       doc.text(String(idx + 1), margin + 4, y + 4.8);
       doc.text(it.description.slice(0, 50), margin + 14, y + 4.8);
+      if (detailLines.length > 0) {
+        doc.setFontSize(6.5);
+        doc.setTextColor(100, 116, 139);
+        doc.text(detailLines, margin + 14, y + 8.5);
+        doc.setFontSize(7.5);
+        doc.setTextColor(15, 23, 42);
+      }
       doc.text(String(it.quantity), margin + 115, y + 4.8);
       doc.text(formatPdfCurrency(it.unitPrice), margin + 135, y + 4.8);
       doc.setFont('helvetica', 'bold');
       doc.text(formatPdfCurrency(it.total), pageWidth - margin - 4, y + 4.8, { align: 'right' });
-      y += 7;
+      y += rowHeight;
     });
 
     const finalTotal = invoice?.finalTotal || event.finalAmount || 0;

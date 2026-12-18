@@ -762,11 +762,11 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                           placeholder="e.g. Hall Hire, DJ Sound Rigging, Dinner Buffet..."
                           className="w-full px-2.5 py-1.5 rounded border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800"
                         />
-                        <input
-                          type="text"
+                        <textarea
+                          rows={2}
                           value={it.details || ''}
                           onChange={(e) => handleItemChange(it.id, 'details', e.target.value)}
-                          placeholder="Item description / details (optional)..."
+                          placeholder="Item description / details (multi-line supported, press Enter for new line)..."
                           className="w-full px-2.5 py-1 rounded border border-stone-200 dark:border-stone-700/70 bg-white/80 dark:bg-stone-800/70 text-[11px] text-stone-600 dark:text-stone-300"
                         />
                       </div>
