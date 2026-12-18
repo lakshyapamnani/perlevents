@@ -593,6 +593,13 @@ export function downloadEventInvoicePDF({
     y += 24;
 
     // INVOICE Pill
+    const pageHeight = doc.internal.pageSize.getHeight();
+    const ensureSpace = (needed: number) => {
+      if (y + needed > pageHeight - 18) {
+        doc.addPage();
+        y = 18;
+      }
+    };
     const pillWidth = 32;
     const pillHeight = 7.5;
     const pillX = (pageWidth - pillWidth) / 2;
@@ -704,6 +711,7 @@ export function downloadEventInvoicePDF({
     items.forEach((it, idx) => {
       const detailLines: string[] = it.details ? doc.splitTextToSize(it.details, 95) : [];
       const rowHeight = 7 + (detailLines.length > 0 ? detailLines.length * 3.8 + 1.5 : 0);
+      ensureSpace(rowHeight);
       doc.rect(margin, y, contentWidth, rowHeight);
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(7.5);
@@ -735,6 +743,7 @@ export function downloadEventInvoicePDF({
     const outstanding = Math.max(0, finalTotal - totalPaid);
 
     y += 4;
+    ensureSpace(40);
 
     // Financial Summary Box (Right-aligned)
     const summaryWidth = 72;
