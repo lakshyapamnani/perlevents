@@ -95,7 +95,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
   );
   const [paymentTerms, setPaymentTerms] = useState(
     invoiceToView?.paymentTerms ||
-    '50% advance on contract confirmation. Remaining balance payable 48 hours prior to event execution.'
+    '25% at the time of booking, 50% one month prior to the event date, and 25% one week prior to the event date.'
   );
   const [notes, setNotes] = useState(
     invoiceToView?.notes || 'Thank you for choosing PerlEvents for your milestone celebration.'
