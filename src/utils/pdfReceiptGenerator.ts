@@ -783,18 +783,17 @@ export function downloadEventInvoicePDF({
       rowY += 6.5;
     });
 
-    // Left side: Bank details
+    // Left side: Terms & Conditions
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(7.5);
     doc.setTextColor(71, 85, 105);
-    doc.text('Bank Payment Instructions:', margin, y + 4);
+    doc.text('Terms & Conditions:', margin, y + 4);
 
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(6.5);
+    doc.setFontSize(6.8);
     doc.setTextColor(100, 116, 139);
-    const bankText = settings.paymentInstructions || 'Bank: HDFC Bank | A/C: 50200088991122 | IFSC: HDFC0001234';
-    const splitBank = doc.splitTextToSize(bankText, contentWidth - summaryWidth - 10);
-    doc.text(splitBank, margin, y + 9);
+    const termsText = invoice?.paymentTerms || '25% at the time of booking, 50% one month prior to the event date, and 25% one week prior to the event date.';
+    doc.text(doc.splitTextToSize(termsText, 105), margin, y + 9);
 
     y += 34;
 
