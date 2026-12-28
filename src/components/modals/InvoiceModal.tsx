@@ -68,6 +68,9 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
   const [invoiceDate, setInvoiceDate] = useState(
     invoiceToView?.invoiceDate || new Date().toISOString().split('T')[0]
   );
+  const [bookingDate, setBookingDate] = useState(
+    invoiceToView?.eventDate || new Date().toISOString().split('T')[0]
+  );
   const [items, setItems] = useState<InvoiceItem[]>(
     invoiceToView?.items || [
       {
@@ -200,7 +203,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
       eventName: currentEvent?.name || 'Direct Party Invoice',
       eventType: currentEvent?.eventType || 'Direct Invoice',
       banquetName: banquets.find((b) => b.id === (selectedBanquetId || currentEvent?.banquetId))?.name || invoiceToView?.banquetName || currentEvent?.banquetName || 'Pearl Experience',
-      eventDate: currentEvent?.date || invoiceDate,
+      eventDate: bookingDate || currentEvent?.date || invoiceDate,
       eventTime: currentEvent ? `${currentEvent.startTime} - ${currentEvent.endTime}` : 'N/A',
       items,
       subtotal,
@@ -725,6 +728,17 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                     type="date"
                     value={invoiceDate}
                     onChange={(e) => setInvoiceDate(e.target.value)}
+                    className="w-full px-3 py-2 text-xs rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-stone-700 dark:text-stone-300 mb-1">
+                    Booking / Event Date
+                  </label>
+                  <input
+                    type="date"
+                    value={bookingDate}
+                    onChange={(e) => setBookingDate(e.target.value)}
                     className="w-full px-3 py-2 text-xs rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100"
                   />
                 </div>

@@ -25,7 +25,7 @@ export const CalendarModule: React.FC<CalendarModuleProps> = ({
   onSelectEvent,
   onOpenDirectSaleWithDate,
 }) => {
-  const { events, banquets } = useData();
+  const { events, banquets, invoices } = useData();
   const { currentUser } = useAuth();
 
   const isPartner = currentUser?.role === 'partner';
@@ -49,7 +49,30 @@ export const CalendarModule: React.FC<CalendarModuleProps> = ({
   const firstDay = new Date(year, month, 1).getDay();
   const totalDays = new Date(year, month + 1, 0).getDate();
 
-  const filteredEvents = events.filter((e) => {
+  const eventIds = new Set(events.map((e) => e.id));
+  const invoiceCalendarItems = invoices
+    .filter((inv) => inv && (!inv.eventId || !eventIds.has(inv.eventId)) && (inv.eventDate || inv.invoiceDate))
+    .map((inv) => {
+      const matchedBanquet = banquets.find((b) => b.name === inv.banquetName);
+      return {
+        id: inv.id,
+        name: inv.clientName ? `${inv.clientName} (${inv.invoiceNumber})` : inv.invoiceNumber,
+        date: inv.eventDate || inv.invoiceDate,
+        banquetId: matchedBanquet?.id || '',
+        banquetName: inv.banquetName || 'Pearl Experience',
+        startTime: 'All Day',
+        endTime: '',
+        status: (inv.status === 'draft' ? 'tentative' : 'confirmed') as BookingStatus,
+        isInvoice: true,
+      };
+    });
+
+  const allCalendarEvents = [
+    ...events.map((e) => ({ ...e, isInvoice: false })),
+    ...invoiceCalendarItems,
+  ];
+
+  const filteredEvents = allCalendarEvents.filter((e) => {
     if (!e || !e.date) return false;
     if (isPartner && !partnerBanquetIdSet.has(e.banquetId)) return false;
     const matchBanquet = selectedBanquet === 'all' || e.banquetId === selectedBanquet;
@@ -313,9 +336,9 @@ export const CalendarModule: React.FC<CalendarModuleProps> = ({
                     return (
                       <button
                         key={evt.id}
-                        onClick={() => onSelectEvent(evt.id)}
+                        onClick={() => !evt.isInvoice && onSelectEvent(evt.id)}
                         className={`w-full p-1.5 rounded-lg border text-left text-[10px] font-semibold leading-tight block transition-transform hover:scale-[1.02] shadow-xs ${style.bg} ${style.text} ${style.border}`}
-                        title={`${evt.name} - ${evt.banquetName} (${evt.startTime} - ${evt.endTime})`}
+                        title={`${evt.name} - ${evt.banquetName} (${evt.startTime}${evt.endTime ? ` - ${evt.endTime}` : ''})`}
                       >
                         <div className="font-bold truncate">{evt.name}</div>
                         <div className="text-[9px] opacity-80 truncate flex items-center gap-1 mt-0.5">
