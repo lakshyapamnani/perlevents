@@ -33,7 +33,7 @@ export const SalesModule: React.FC<SalesModuleProps> = ({
   onSelectEvent,
   onOpenRecordPayment,
 }) => {
-  const { sales, banquets, deleteSale } = useData();
+  const { sales, invoices, banquets, deleteSale } = useData();
   const { currentUser } = useAuth();
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -62,6 +62,29 @@ export const SalesModule: React.FC<SalesModuleProps> = ({
   const totalContracted = filteredSales.reduce((sum, s) => sum + (s.finalSaleAmount || 0), 0);
   const totalReceived = filteredSales.reduce((sum, s) => sum + (s.paymentsReceived || 0), 0);
   const totalPending = filteredSales.reduce((sum, s) => sum + (s.outstandingBalance || 0), 0);
+
+  // Banquet-wise sales breakdown (combining direct sales + unlinked invoices)
+  const saleEventIds = new Set(sales.map((s) => s.eventId).filter(Boolean));
+  const unlinkedInvoices = invoices.filter(
+    (inv) => inv && inv.status !== 'cancelled' && inv.status !== 'draft' && (!inv.eventId || !saleEventIds.has(inv.eventId))
+  );
+
+  const banquetWiseSales = banquets.map((b) => {
+    const bSales = sales.filter((s) => s.banquetId === b.id && s.status !== 'cancelled');
+    const bInvoices = unlinkedInvoices.filter((inv) => inv.banquetName === b.name);
+    const contracted =
+      bSales.reduce((sum, s) => sum + (s.finalSaleAmount || 0), 0) +
+      bInvoices.reduce((sum, inv) => sum + (inv.finalTotal || 0), 0);
+    const received =
+      bSales.reduce((sum, s) => sum + (s.paymentsReceived || 0), 0) +
+      bInvoices.reduce((sum, inv) => sum + (inv.actualAdvanceReceived || 0), 0);
+    const pending =
+      bSales.reduce((sum, s) => sum + (s.outstandingBalance || 0), 0) +
+      bInvoices.reduce((sum, inv) => sum + (inv.remainingBalance || 0), 0);
+    const count = bSales.length + bInvoices.length;
+    return { id: b.id, name: b.name, count, contracted, received, pending };
+  });
+  const totalBanquetSales = banquetWiseSales.reduce((sum, b) => sum + b.contracted, 0);
 
   return (
     <div className="space-y-6 pb-20">
@@ -123,6 +146,64 @@ export const SalesModule: React.FC<SalesModuleProps> = ({
             <span className="text-lg font-extrabold text-amber-700 dark:text-amber-400 tabular-nums">
               {formatCurrency(totalPending)}
             </span>
+          </div>
+        </div>
+      )}
+
+      {/* Banquet-Wise Sales Breakdown (Hidden for Salespersons) */}
+      {currentUser?.role !== 'salesperson' && banquets.length > 0 && (
+        <div className="p-4 rounded-2xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 shadow-2xs space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-stone-700 dark:text-stone-300 flex items-center gap-1.5">
+              <Building2 className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
+              <span>Banquet-Wise Sales (Sales &amp; Invoices)</span>
+            </h2>
+            {banquetFilter !== 'all' && (
+              <button
+                onClick={() => setBanquetFilter('all')}
+                className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 hover:underline"
+              >
+                Show All Banquets
+              </button>
+            )}
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {banquetWiseSales.map((b) => {
+              const pct = totalBanquetSales > 0 ? Math.round((b.contracted / totalBanquetSales) * 100) : 0;
+              const isSelected = banquetFilter === b.id;
+              return (
+                <button
+                  key={b.id}
+                  type="button"
+                  onClick={() => setBanquetFilter(isSelected ? 'all' : b.id)}
+                  className={`text-left p-3 rounded-xl border transition-colors ${
+                    isSelected
+                      ? 'border-emerald-600 bg-emerald-50/70 dark:bg-emerald-950/30'
+                      : 'border-stone-200 dark:border-stone-800 bg-stone-50/60 dark:bg-stone-800/40 hover:border-emerald-300'
+                  }`}
+                >
+                  <div className="flex items-center justify-between text-xs font-bold text-stone-900 dark:text-stone-100">
+                    <span className="truncate">{b.name}</span>
+                    <span className="text-[10px] font-semibold text-stone-500">
+                      {b.count} {b.count === 1 ? 'booking' : 'bookings'}
+                    </span>
+                  </div>
+                  <div className="mt-1 text-sm font-extrabold text-emerald-800 dark:text-emerald-400 tabular-nums">
+                    {formatCurrency(b.contracted)}
+                  </div>
+                  <div className="mt-1 flex items-center justify-between text-[10px] text-stone-500 tabular-nums">
+                    <span>Rec: {formatCurrency(b.received)}</span>
+                    <span>Due: {formatCurrency(b.pending)}</span>
+                  </div>
+                  <div className="mt-2 w-full h-1.5 bg-stone-200 dark:bg-stone-700 rounded-full overflow-hidden">
+                    <div
+                      className="h-full bg-emerald-700 dark:bg-emerald-500 rounded-full"
+                      style={{ width: `${pct}%` }}
+                    />
+                  </div>
+                </button>
+              );
+            })}
           </div>
         </div>
       )}

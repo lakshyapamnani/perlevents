@@ -1274,6 +1274,91 @@ class RealtimeDatabaseEngine {
   }
 
   // --- BANQUET MANAGEMENT ---
+  public transferBanquetSales(
+    adminUser: UserProfile,
+    fromBanquetId: string,
+    toBanquetId: string
+  ): { success: boolean; transferredCount?: number; error?: string } {
+    if (adminUser.role !== 'admin') {
+      return { success: false, error: 'Unauthorized: Only Admin can transfer banquet sales.' };
+    }
+    if (fromBanquetId === toBanquetId) {
+      return { success: false, error: 'Source and target banquets must be different.' };
+    }
+    const sourceBanquet = this.state.banquets[fromBanquetId];
+    const targetBanquet = this.state.banquets[toBanquetId];
+    if (!sourceBanquet || !targetBanquet) {
+      return { success: false, error: 'Invalid source or target banquet.' };
+    }
+
+    let transferredCount = 0;
+    const transferredEventIds = new Set<string>();
+    const sourceNameNorm = sourceBanquet.name.trim().toLowerCase();
+
+    Object.values(this.state.sales || {}).forEach((sale) => {
+      if (sale && sale.banquetId === fromBanquetId) {
+        sale.banquetId = toBanquetId;
+        sale.banquetName = targetBanquet.name;
+        sale.updatedAt = new Date().toISOString();
+        transferredCount++;
+      }
+    });
+
+    Object.values(this.state.events || {}).forEach((evt) => {
+      if (evt && evt.banquetId === fromBanquetId) {
+        evt.banquetId = toBanquetId;
+        evt.banquetName = targetBanquet.name;
+        evt.updatedAt = new Date().toISOString();
+        transferredEventIds.add(evt.id);
+        transferredCount++;
+      }
+    });
+
+    Object.values(this.state.invoices || {}).forEach((inv) => {
+      if (
+        inv &&
+        (transferredEventIds.has(inv.eventId) ||
+          (inv.banquetName && inv.banquetName.trim().toLowerCase() === sourceNameNorm))
+      ) {
+        inv.banquetName = targetBanquet.name;
+        inv.updatedAt = new Date().toISOString();
+        transferredCount++;
+      }
+    });
+
+    this.saveBackupLocalStorage(this.state);
+    this.notify();
+    return { success: true, transferredCount };
+  }
+
+  public deleteBanquet(adminUser: UserProfile, banquetId: string): { success: boolean; error?: string } {
+    if (adminUser.role !== 'admin') {
+      return { success: false, error: 'Unauthorized: Only Admin can delete banquets.' };
+    }
+    const banquet = this.state.banquets[banquetId];
+    if (!banquet) {
+      return { success: false, error: 'Banquet not found.' };
+    }
+
+    const hasSales = Object.values(this.state.sales || {}).some((s) => s && s.banquetId === banquetId);
+    const hasEvents = Object.values(this.state.events || {}).some((e) => e && e.banquetId === banquetId);
+    const hasInvoices = Object.values(this.state.invoices || {}).some(
+      (i) => i && i.banquetName === banquet.name
+    );
+
+    if (hasSales || hasEvents || hasInvoices) {
+      return {
+        success: false,
+        error: 'Cannot delete banquet because it has existing sales, events, or invoices. Please transfer them first.',
+      };
+    }
+
+    delete this.state.banquets[banquetId];
+    this.saveBackupLocalStorage(this.state);
+    this.notify();
+    return { success: true };
+  }
+
   public saveBanquet(adminUser: UserProfile, banquet: Banquet): { success: boolean; error?: string } {
     if (adminUser.role !== 'admin') {
       return { success: false, error: 'Unauthorized: Only Admin can manage banquets.' };

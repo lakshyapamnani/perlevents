@@ -77,6 +77,11 @@ interface DataContextType {
 
   // Actions
   saveBanquet: (banquet: Banquet) => { success: boolean; error?: string };
+  transferBanquetSales: (
+    fromBanquetId: string,
+    toBanquetId: string
+  ) => { success: boolean; transferredCount?: number; error?: string };
+  deleteBanquet: (banquetId: string) => { success: boolean; error?: string };
   validateAvailability: (params: {
     banquetId: string;
     date: string;
@@ -689,6 +694,16 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return realtimeEngine.saveBanquet(currentUser, banquet);
   };
 
+  const transferBanquetSales = (fromBanquetId: string, toBanquetId: string) => {
+    if (!currentUser) return { success: false, error: 'Not authenticated' };
+    return realtimeEngine.transferBanquetSales(currentUser, fromBanquetId, toBanquetId);
+  };
+
+  const deleteBanquet = (banquetId: string) => {
+    if (!currentUser) return { success: false, error: 'Not authenticated' };
+    return realtimeEngine.deleteBanquet(currentUser, banquetId);
+  };
+
   const validateAvailability = (params: {
     banquetId: string;
     date: string;
@@ -1013,6 +1028,8 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         targets,
         metrics,
         saveBanquet,
+        transferBanquetSales,
+        deleteBanquet,
         validateAvailability,
         createDirectSale,
         saveLead,

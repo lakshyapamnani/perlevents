@@ -39,17 +39,33 @@ export const SalesReportsDashboard: React.FC = () => {
     filteredSales.length > 0 ? Math.round(totalSalesValue / filteredSales.length) : 0;
   const confirmedBookingsCount = events.filter((e) => e.status === 'confirmed').length;
 
-  // Breakdown by Banquet
+  // Breakdown by Banquet (including sales + unlinked issued invoices)
+  const saleEventIds = new Set(sales.map((s) => s.eventId).filter(Boolean));
+  const unlinkedInvoices = invoices.filter(
+    (inv) =>
+      inv &&
+      inv.status !== 'cancelled' &&
+      (!inv.eventId || !saleEventIds.has(inv.eventId))
+  );
+
   const banquetBreakdown = banquets.map((b) => {
     const bSales = filteredSales.filter((s) => s.banquetId === b.id);
-    const total = bSales.reduce((sum, s) => sum + s.finalSaleAmount, 0);
-    const count = bSales.length;
+    const bNameNorm = b.name.trim().toLowerCase();
+    const bInvoices =
+      banquetFilter === 'all' || banquetFilter === b.id
+        ? unlinkedInvoices.filter((inv) => inv.banquetName?.trim().toLowerCase() === bNameNorm)
+        : [];
+    const total =
+      bSales.reduce((sum, s) => sum + s.finalSaleAmount, 0) +
+      bInvoices.reduce((sum, inv) => sum + inv.finalTotal, 0);
+    const count = bSales.length + bInvoices.length;
     return {
       banquetName: b.name,
       total,
       count,
     };
   });
+  const totalBanquetBreakdownValue = banquetBreakdown.reduce((sum, b) => sum + b.total, 0);
 
   // CSV Export handler
   const handleExportCSV = () => {
@@ -192,7 +208,7 @@ export const SalesReportsDashboard: React.FC = () => {
 
         <div className="space-y-3">
           {banquetBreakdown.map((b, i) => {
-            const pct = totalSalesValue > 0 ? Math.round((b.total / totalSalesValue) * 100) : 0;
+            const pct = totalBanquetBreakdownValue > 0 ? Math.round((b.total / totalBanquetBreakdownValue) * 100) : 0;
             return (
               <div key={i} className="space-y-1.5 text-xs">
                 <div className="flex justify-between items-center">

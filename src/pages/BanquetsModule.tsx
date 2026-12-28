@@ -12,6 +12,8 @@ import {
   CheckCircle,
   XCircle,
   Sparkles,
+  ArrowRightLeft,
+  Trash2,
 } from 'lucide-react';
 import { Banquet } from '../types';
 import { formatCurrency } from '../utils/formatters';
@@ -22,11 +24,13 @@ interface BanquetsModuleProps {
 }
 
 export const BanquetsModule: React.FC<BanquetsModuleProps> = ({ onCheckAvailability }) => {
-  const { banquets } = useData();
+  const { banquets, sales, events, invoices, transferBanquetSales, deleteBanquet } = useData();
   const { currentUser, allUsersList: users } = useAuth();
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingBanquet, setEditingBanquet] = useState<Banquet | null>(null);
+  const [transferSource, setTransferSource] = useState<Banquet | null>(null);
+  const [transferTargetId, setTransferTargetId] = useState<string>('');
 
   const handleOpenAdd = () => {
     setEditingBanquet(null);
@@ -36,6 +40,43 @@ export const BanquetsModule: React.FC<BanquetsModuleProps> = ({ onCheckAvailabil
   const handleOpenEdit = (b: Banquet) => {
     setEditingBanquet(b);
     setIsModalOpen(true);
+  };
+
+  const getBanquetRecordCount = (b: Banquet) => {
+    const sCount = sales.filter((s) => s.banquetId === b.id).length;
+    const eCount = events.filter((e) => e.banquetId === b.id).length;
+    const iCount = invoices.filter((i) => i.banquetName === b.name).length;
+    return sCount + eCount + iCount;
+  };
+
+  const handleOpenTransfer = (b: Banquet) => {
+    const others = banquets.filter((other) => other.id !== b.id);
+    setTransferSource(b);
+    setTransferTargetId(others[0]?.id || '');
+  };
+
+  const handleConfirmTransfer = () => {
+    if (!transferSource || !transferTargetId) return;
+    const res = transferBanquetSales(transferSource.id, transferTargetId);
+    if (!res.success) {
+      alert(res.error || 'Failed to transfer sales.');
+      return;
+    }
+    setTransferSource(null);
+    setTransferTargetId('');
+  };
+
+  const handleDeleteBanquet = (b: Banquet) => {
+    const count = getBanquetRecordCount(b);
+    if (count > 0) {
+      alert(`Cannot delete "${b.name}" because it has ${count} linked sales/events/invoices. Please transfer them first.`);
+      return;
+    }
+    if (!window.confirm(`Delete banquet "${b.name}"? This cannot be undone.`)) return;
+    const res = deleteBanquet(b.id);
+    if (!res.success) {
+      alert(res.error || 'Failed to delete banquet.');
+    }
   };
 
   return (
@@ -190,6 +231,10 @@ export const BanquetsModule: React.FC<BanquetsModuleProps> = ({ onCheckAvailabil
                       <strong>{assignedManager.fullName}</strong>
                     </span>
                   )}
+                  <span className="px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-400 font-semibold flex items-center gap-1">
+                    <span>Bookings:</span>
+                    <strong>{getBanquetRecordCount(b)}</strong>
+                  </span>
                 </div>
               </div>
 
@@ -203,13 +248,40 @@ export const BanquetsModule: React.FC<BanquetsModuleProps> = ({ onCheckAvailabil
                 </button>
 
                 {currentUser?.role === 'admin' && (
-                  <button
-                    onClick={() => handleOpenEdit(b)}
-                    className="p-1.5 text-stone-500 hover:text-emerald-700 rounded-lg flex items-center gap-1 text-xs font-semibold"
-                  >
-                    <Edit2 className="w-3.5 h-3.5" />
-                    <span>Edit</span>
-                  </button>
+                  <div className="flex items-center gap-1">
+                    {banquets.length > 1 && (
+                      <button
+                        onClick={() => handleOpenTransfer(b)}
+                        title="Transfer sales, events & invoices to another banquet"
+                        className="p-1.5 text-stone-500 hover:text-amber-700 rounded-lg flex items-center gap-1 text-xs font-semibold"
+                      >
+                        <ArrowRightLeft className="w-3.5 h-3.5" />
+                        <span>Transfer</span>
+                      </button>
+                    )}
+                    <button
+                      onClick={() => handleOpenEdit(b)}
+                      className="p-1.5 text-stone-500 hover:text-emerald-700 rounded-lg flex items-center gap-1 text-xs font-semibold"
+                    >
+                      <Edit2 className="w-3.5 h-3.5" />
+                      <span>Edit</span>
+                    </button>
+                    <button
+                      onClick={() => handleDeleteBanquet(b)}
+                      title={
+                        getBanquetRecordCount(b) > 0
+                          ? 'Transfer sales/events/invoices before deleting'
+                          : 'Delete banquet'
+                      }
+                      className={`p-1.5 rounded-lg flex items-center gap-1 text-xs font-semibold ${
+                        getBanquetRecordCount(b) > 0
+                          ? 'text-stone-300 dark:text-stone-600 cursor-not-allowed'
+                          : 'text-stone-500 hover:text-red-600'
+                      }`}
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 )}
               </div>
             </div>
@@ -224,6 +296,55 @@ export const BanquetsModule: React.FC<BanquetsModuleProps> = ({ onCheckAvailabil
           onClose={() => setIsModalOpen(false)}
           banquetToEdit={editingBanquet}
         />
+      )}
+
+      {transferSource && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-900/60 backdrop-blur-sm">
+          <div className="w-full max-w-md bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-800 shadow-2xl p-6 space-y-4">
+            <h3 className="text-base font-bold text-stone-900 dark:text-stone-100 flex items-center gap-2">
+              <ArrowRightLeft className="w-4 h-4 text-amber-600" />
+              <span>Transfer Banquet Sales &amp; Bookings</span>
+            </h3>
+            <p className="text-xs text-stone-600 dark:text-stone-400">
+              Move all sales, events, and invoices from <strong>{transferSource.name}</strong> to another banquet so you can safely delete the duplicate.
+            </p>
+            <div>
+              <label className="block text-xs font-semibold text-stone-700 dark:text-stone-300 mb-1">
+                Target Banquet
+              </label>
+              <select
+                value={transferTargetId}
+                onChange={(e) => setTransferTargetId(e.target.value)}
+                className="w-full px-3 py-2 text-xs rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800 text-stone-900 dark:text-stone-100"
+              >
+                {banquets
+                  .filter((other) => other.id !== transferSource.id)
+                  .map((other) => (
+                    <option key={other.id} value={other.id}>
+                      {other.name}
+                    </option>
+                  ))}
+              </select>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setTransferSource(null)}
+                className="px-4 py-2 text-xs font-semibold rounded-lg border border-stone-300 dark:border-stone-700 text-stone-700 dark:text-stone-300"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmTransfer}
+                disabled={!transferTargetId}
+                className="px-4 py-2 text-xs font-semibold rounded-lg bg-emerald-800 hover:bg-emerald-900 text-white disabled:opacity-50"
+              >
+                Transfer All Records
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );
