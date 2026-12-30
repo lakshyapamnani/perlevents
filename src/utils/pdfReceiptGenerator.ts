@@ -858,88 +858,53 @@ export function downloadEventInvoicePDF({
       ...(client?.referencePhotos || []),
     ];
 
-    // Render 2 setup photos directly below the invoice on Page 1
+    // Render all setup photos on a fresh Page 2+ so they never clip off the bottom of Page 1
     if (photos.length > 0) {
-      y += 8;
+      doc.addPage();
+      let py = margin;
       doc.setFont('helvetica', 'bold');
-      doc.setFontSize(8.5);
+      doc.setFontSize(9.5);
       doc.setTextColor(15, 23, 42);
-      doc.text(`ATTACHED EVENT SETUP & REFERENCE PHOTOS (${photos.length})`, margin, y);
+      doc.text(`ATTACHED EVENT SETUP & REFERENCE PHOTOS (${photos.length})`, margin, py);
 
       doc.setFont('helvetica', 'normal');
-      doc.setFontSize(7);
+      doc.setFontSize(7.5);
       doc.setTextColor(100, 116, 139);
-      doc.text(`Verified setup decor & arrangements for ${event.name}`, margin, y + 4.5);
+      doc.text(`Verified setup decor & arrangements for ${event.name}`, margin, py + 5);
 
-      y += 7;
-      const page1Photos = photos.slice(0, 2);
+      py += 10;
       const cardW = (contentWidth - 6) / 2;
-      const cardH = 46;
+      const cardH = 54;
 
-      page1Photos.forEach((photo, idx) => {
-        const cardX = margin + idx * (cardW + 6);
+      for (let i = 0; i < photos.length; i++) {
+        const col = i % 2;
+        if (i > 0 && col === 0) {
+          py += cardH + 6;
+          if (py + cardH > pageHeight - margin) {
+            doc.addPage();
+            py = margin;
+          }
+        }
+        const cardX = margin + col * (cardW + 6);
+        const photo = photos[i];
         doc.setFillColor(248, 250, 252);
         doc.setDrawColor(226, 232, 240);
-        doc.roundedRect(cardX, y, cardW, cardH, 2, 2, 'FD');
+        doc.roundedRect(cardX, py, cardW, cardH, 2, 2, 'FD');
 
         try {
           if (photo.url && photo.url.startsWith('data:image')) {
             const fmt = photo.url.startsWith('data:image/png') ? 'PNG' : 'JPEG';
-            doc.addImage(photo.url, fmt, cardX + 2, y + 2, cardW - 4, cardH - 10);
+            doc.addImage(photo.url, fmt, cardX + 2, py + 2, cardW - 4, cardH - 10);
           }
         } catch (imgErr) {
-          console.warn('Could not draw invoice photo on Page 1', imgErr);
+          console.warn('Could not draw invoice photo on Page 2', imgErr);
         }
 
         doc.setFont('helvetica', 'bold');
         doc.setFontSize(7);
         doc.setTextColor(15, 23, 42);
-        doc.text((photo.caption || photo.name || `Setup Photo #${idx + 1}`).slice(0, 38), cardX + 3, y + cardH - 3);
-      });
-    }
-
-    if (photos.length > 2) {
-      doc.addPage();
-      let photoY = 16;
-
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(11);
-      doc.setTextColor(15, 23, 42);
-      doc.text(`ATTACHED REFERENCE & EVENT SETUP PHOTOS (${photos.length})`, margin, photoY);
-
-      doc.setFont('helvetica', 'normal');
-      doc.setFontSize(7.5);
-      doc.setTextColor(100, 116, 139);
-      doc.text(`Setup gallery for ${event.name}`, margin, photoY + 5);
-
-      photoY += 12;
-
-      photos.slice(2, 6).forEach((photo, idx) => {
-        const col = idx % 2;
-        const row = Math.floor(idx / 2);
-        const cardW = (contentWidth - 8) / 2;
-        const cardH = 65;
-        const cardX = margin + col * (cardW + 8);
-        const cardY = photoY + row * (cardH + 8);
-
-        doc.setFillColor(248, 250, 252);
-        doc.setDrawColor(226, 232, 240);
-        doc.roundedRect(cardX, cardY, cardW, cardH, 2, 2, 'FD');
-
-        try {
-          if (photo.url && photo.url.startsWith('data:image')) {
-            const fmt = photo.url.startsWith('data:image/png') ? 'PNG' : 'JPEG';
-            doc.addImage(photo.url, fmt, cardX + 3, cardY + 3, cardW - 6, cardH - 16);
-          }
-        } catch {
-          // ignore
-        }
-
-        doc.setFont('helvetica', 'bold');
-        doc.setFontSize(7.5);
-        doc.setTextColor(15, 23, 42);
-        doc.text((photo.caption || photo.name || `Photo #${idx + 3}`).slice(0, 35), cardX + 4, cardY + cardH - 5);
-      });
+        doc.text((photo.caption || photo.name || `Setup Photo #${i + 1}`).slice(0, 38), cardX + 3, py + cardH - 3);
+      }
     }
 
     const safeClient = clientName.replace(/[^a-zA-Z0-9_-]/g, '_');

@@ -34,33 +34,45 @@ export const ImageUploadArea: React.FC<ImageUploadAreaProps> = ({
   const [showUrlBox, setShowUrlBox] = useState(false);
   const [previewModalUrl, setPreviewModalUrl] = useState<string | null>(null);
 
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (!files || files.length === 0) return;
 
-    Array.from(files).forEach((file) => {
-      if (attachments.length >= maxPhotos) return;
+    const remainingSlots = Math.max(0, maxPhotos - attachments.length);
+    const filesToRead = Array.from(files).slice(0, remainingSlots);
 
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        const result = event.target?.result as string;
-        if (result) {
-          const newAttachment: Attachment = {
-            id: `att_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
-            name: file.name.replace(/\.[^/.]+$/, ''),
-            url: result,
-            caption: captionInput.trim() || file.name,
-            category: categoryInput,
-            uploadedBy: 'Current User',
-            uploadedAt: new Date().toISOString(),
-            sizeBytes: file.size,
-          };
-          onChange([...attachments, newAttachment]);
-          setCaptionInput('');
-        }
-      };
-      reader.readAsDataURL(file);
-    });
+    const readFile = (file: File): Promise<Attachment | null> =>
+      new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onload = (event) => {
+          const result = event.target?.result as string;
+          if (result) {
+            resolve({
+              id: `att_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+              name: file.name.replace(/\.[^/.]+$/, ''),
+              url: result,
+              caption: captionInput.trim() || file.name,
+              category: categoryInput,
+              uploadedBy: 'Current User',
+              uploadedAt: new Date().toISOString(),
+              sizeBytes: file.size,
+            });
+          } else {
+            resolve(null);
+          }
+        };
+        reader.onerror = () => resolve(null);
+        reader.readAsDataURL(file);
+      });
+
+    const loaded = (await Promise.all(filesToRead.map(readFile))).filter(
+      (a): a is Attachment => a !== null
+    );
+
+    if (loaded.length > 0) {
+      onChange([...attachments, ...loaded]);
+      setCaptionInput('');
+    }
 
     if (fileInputRef.current) {
       fileInputRef.current.value = '';

@@ -282,15 +282,36 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
             <button
               onClick={() => {
                 if (currentEvent) {
+                  const resolvedBanquetName =
+                    banquets.find((b) => b.id === (selectedBanquetId || currentEvent.banquetId))?.name ||
+                    invoiceToView?.banquetName ||
+                    currentEvent.banquetName;
+                  const resolvedEventDate = bookingDate || currentEvent.date;
+
                   downloadEventInvoicePDF({
                     event: {
                       ...currentEvent,
-                      banquetName: banquets.find((b) => b.id === (selectedBanquetId || currentEvent.banquetId))?.name || invoiceToView?.banquetName || currentEvent.banquetName,
+                      date: resolvedEventDate,
+                      banquetName: resolvedBanquetName,
                     },
                     client: currentClient,
                     invoice: invoiceToView ? {
                       ...invoiceToView,
-                      banquetName: banquets.find((b) => b.id === (selectedBanquetId || currentEvent.banquetId))?.name || invoiceToView.banquetName,
+                      invoiceDate,
+                      banquetName: resolvedBanquetName,
+                      eventDate: resolvedEventDate,
+                      items,
+                      subtotal,
+                      discount,
+                      finalTotal,
+                      advancePaymentRequired: advanceRequested > 0,
+                      advanceRequested,
+                      actualAdvanceReceived,
+                      remainingBalance,
+                      paymentTerms,
+                      notes,
+                      includePhotosInPdf: includePhotos,
+                      attachments,
                     } : {
                       id: `inv_${Date.now()}`,
                       invoiceNumber: `${settings.invoiceNumberPrefix || 'PX-INV-2026-'}${nextSeq}`,
@@ -303,8 +324,8 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                       eventId: currentEvent.id,
                       eventName: currentEvent.name,
                       eventType: currentEvent.eventType,
-                      banquetName: banquets.find((b) => b.id === selectedBanquetId)?.name || 'Pearl Experience',
-                      eventDate: currentEvent.date,
+                      banquetName: resolvedBanquetName || 'Pearl Experience',
+                      eventDate: resolvedEventDate,
                       eventTime: `${currentEvent.startTime} - ${currentEvent.endTime}`,
                       items,
                       subtotal,
